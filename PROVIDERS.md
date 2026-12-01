@@ -15,10 +15,10 @@
 * 图片功能标x的供应商不一定所有模型都支持图片
 
 |编号|id|图片识别|工具调用|倍率信息|缓存读取信息|签到|令牌刷新|
-|-|-|-|-|-|-|-|
-|1|trae|x|x|x|x|x|
-|2|raccoon|x|x|x|x| |
-|3|codearts|x|x|x|x|x|
-|4|minimax|x|x| |x|x|
-|5|loomy|x|x| |x| |
-|6|workbuddy|x|x|x|x|x|
+|-|-|-|-|-|-|-|-|
+|1|trae|x|x|x|x|x|x|
+|2|raccoon|x|x|x|x|x| |
+|3|codearts|x|x|x|x|x|x|
+|4|minimax|x|x| |x|x|x|
+|5|loomy|x|x| | |x| |
+|6|workbuddy|x|x|x|x|x|x|
