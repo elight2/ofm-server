@@ -94,8 +94,9 @@ impl TraeProvider {
             ("x-app-version", APP_VERSION.to_string()),
             ("x-app-version-code", APP_VERSION_CODE.to_string()),
             ("x-ide-version", APP_VERSION.to_string()),
-            // ⚠️ 该头是上游模型目录/新模型可用的闸门：20260212 只回 6 个旧模型且新模型
-            // 对话报 4001；20261110 回完整 21 个（17 普通 + 4 VIP）。实测见 provider-info/trae.md「对话」。
+            // ⚠️ version-code 是上游模型目录/新模型可用的闸门：20260212 只回 6 个旧模型
+            // 且新模型对话报 4001；20261124(最新客户端) 回完整 21 个(17 普通 + 4 VIP)。
+            // 实测见 provider-info/trae.md「对话」。
             ("x-ide-version-code", IDE_VERSION_CODE.to_string()),
             ("x-machine-id", cred.machine_id.clone()),
             ("x-device-id", cred.device_id.clone()),

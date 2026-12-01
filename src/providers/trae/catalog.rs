@@ -7,7 +7,7 @@
 //! **过滤 `is_invisible_to_user == true`**（「模型列表」）：该标志精确界定官方客户端 UI
 //! 的展示集合。抓包验证口径：完整目录 `solo_agent` 下 60 个可对话条目里 39 个为 true，
 //! 剩余 21 个 = 官方客户端的 17 普通 + 4 VIP（客户端本地的 auto 不在服务端目录里）。
-//! ⚠️ 前提是请求头 `x-ide-version-code=20261110`：传 `20260212` 时上游只回 6 个旧模型，
+//! ⚠️ 前提是请求头 version-code=`20261124`(最新客户端)：传 `20260212` 时上游只回 6 个旧模型，
 //! 这是 6 模型回归的根因（见 `provider-info/trae.md`「对话」）。
 //! 被过滤的条目在 API 层仍可调用，过滤只是复刻 UI 行为，不代表上游不可用。
 
@@ -323,7 +323,7 @@ mod tests {
         assert!(c.first_error().is_none());
     }
 
-    /// 真实抓包回归：`batch_get_detail_param` 的完整目录响应（x-ide-version-code=20261110）。
+    /// 真实抓包回归：`batch_get_detail_param` 的完整目录响应（version-code=20261124）。
     #[test]
     fn 真实抓包过滤后得到_21_个可见模型() {
         let Ok(text) = std::fs::read_to_string("tmp/trae-capture/flows.jsonl") else {
