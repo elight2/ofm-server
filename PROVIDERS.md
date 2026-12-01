@@ -31,7 +31,8 @@
     `DeepSeek-V4-Pro-Official` 全部回 0), 上游未真正上报命中, 故留空;
     代码已把该字段映射到 `cached_tokens`(`providers/trae/stream.rs`), 字段若被上游填值即可自动生效。
   - loomy: 协议文档早先记录的 usage 样例里没有缓存字段, 但实测连发两次同前缀第二次回
-    `cached_tokens: 3328`, 上游确实会下发, 已由通用 `core::chunk::parse_usage` 透传。
+    `cached_tokens: 3328`(直连上游 11924 token 前缀回 11776), 上游确实会下发, 已由通用
+    `core::chunk::parse_usage` 透传。
   - raccoon: 上游在 `prompt_tokens_details.cached_tokens` 回值(3.3k 前缀第二次命中 3328)。
   - minimax: `cache_read_input_tokens` 与 `input_tokens` **并列**, 本实现相加为
     `prompt_tokens` 并单列 `cached_tokens`(见 `providers/minimax/stream.rs` 注释)。

@@ -176,7 +176,27 @@ mod tests {
                 assert_eq!(u.completion_tokens, 32);
                 assert_eq!(u.total_tokens, 60);
                 assert_eq!(u.reasoning_tokens, Some(29));
+                // 未命中时上游**不��**该字段, 而不是回 0。
                 assert_eq!(u.cached_tokens, None);
+            }
+            _ => panic!("应为 Usage"),
+        }
+    }
+
+    /// 前缀缓存命中时 usage 额外带 `prompt_tokens_details.cached_tokens`。
+    ///
+    /// 实测(2026-12-01 直连上游, 11924 token 前缀连发两次)第二次回
+    /// `cached_tokens:11776`; 由通用 `core::chunk::parse_usage` 透传。
+    #[test]
+    fn 解析缓存命中usage() {
+        let ev = parse(
+            r#"{"choices":[],"usage":{"prompt_tokens":11924,"completion_tokens":34,"total_tokens":11958,"prompt_tokens_details":{"cached_tokens":11776},"completion_tokens_details":{"reasoning_tokens":31}}}"#,
+        );
+        match &ev[0] {
+            Event::Usage(u) => {
+                assert_eq!(u.prompt_tokens, 11924);
+                assert_eq!(u.cached_tokens, Some(11776));
+                assert_eq!(u.reasoning_tokens, Some(31));
             }
             _ => panic!("应为 Usage"),
         }

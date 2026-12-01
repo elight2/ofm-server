@@ -113,6 +113,11 @@ data: [DONE]
 
 * 工具调用后续分片的 `id` / `name` 是**空串**(等价缺失), 不可覆盖已累积值
 * `usage` 额外带 `points_consumed`, 本项目忽略
+* **缓存命中会下发**: 前缀足够长且重复时, `usage` 多出
+  `prompt_tokens_details:{cached_tokens:N}`(实测 2026-12-01 直连上游, 11924 token 前缀
+  第二次请求回 `cached_tokens:11776`; 经网关 2.6k 前缀第二次回 3328)。
+  未命中时该字段直接缺失(不是回 0)。本实现由 `core::chunk::parse_usage` 通用解析,
+  无需供应商侧特殊代码
 * `finish_reason` 实测出现 `stop` / `length` / `tool_calls`
 * 路由模型 `auto` 会转发到具体模型, 响应里的 `model` 是真实模型名
 

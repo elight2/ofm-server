@@ -49,6 +49,8 @@ pub struct TokenUsageFrame {
     pub total_tokens: u64,
     #[serde(default)]
     pub reasoning_tokens: Option<u64>,
+    /// 上游字段存在但**实测恒为 0**（3.7k/9.3k/40k 前缀连发均如此），
+    /// 见 `provider-info/trae.md` §3.3。仍照常映射，上游填值即生效。
     #[serde(default)]
     pub cache_read_input_tokens: Option<u64>,
 }

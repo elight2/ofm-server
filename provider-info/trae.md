@@ -186,7 +186,7 @@ POST https://api.trae.cn/trae/api/v3/oauth/ExchangeToken   （无认证）
 | `timing_cost` | `{name, provider_model_name, 各段耗时}` | 丢弃(`provider_model_name` 是内部服务名, 不外泄) |
 | `output` | `{response, reasoning_content, tool_calls, multimodal_contents, phase}` | `delta.content` ← `response`; `delta.reasoning_content` ← `reasoning_content`; `delta.tool_calls` ← `tool_calls` |
 | `extra_info` | `{model, version, content, input_token, expire_time}` | 丢弃 |
-| `token_usage` | `{prompt_tokens, completion_tokens, total_tokens, reasoning_tokens, cache_read_input_tokens, cache_creation_input_tokens, …}` | 填 `usage`; `cached_tokens` ← `cache_read_input_tokens`; `reasoning_tokens` ← `reasoning_tokens` |
+| `token_usage` | `{prompt_tokens, completion_tokens, total_tokens, reasoning_tokens, cache_read_input_tokens, cache_creation_input_tokens, *_total, cluster}` | 填 `usage`; `cached_tokens` ← `cache_read_input_tokens`; `reasoning_tokens` ← `reasoning_tokens` |
 | `done` | `{finish_reason:"stop"}` | `finish_reason`(有 tool_calls 则改写, 见 §0), 随后 `data: [DONE]` |
 | `error` | `{code, message, extra:null}` | 见 §7, **必须先于内容帧判断** |
 | `progress_notice` | **裸字符串**(非 JSON, 如 `"Processing_1794708540"`) | 丢弃; 解析须容忍非 JSON 帧 |
@@ -197,6 +197,24 @@ POST https://api.trae.cn/trae/api/v3/oauth/ExchangeToken   （无认证）
 * `tool_calls` 按 `index` 累积: 首帧带 `index/id/type/function_call.name`, `arguments` 为空串;
   后续帧 `id:"" type:"" name:""`, 只在同 `index` 上补 `arguments` 片段
 * `multimodal_contents` / `phase` 实测恒 `null`
+
+`token_usage` 帧实况(2026-12-01 直连上游采集, 前缀 12633 token 连发 3 次):
+
+```json
+event:token_usage
+data:{"name":"","prompt_tokens":12633,"completion_tokens":70,"total_tokens":12703,
+      "cache_creation_input_tokens":0,"cache_read_input_tokens":0,"reasoning_tokens":69,
+      "prompt_tokens_total":0,"completion_tokens_total":0,"total_tokens_total":0,
+      "cache_creation_input_tokens_total":0,"cache_read_input_tokens_total":0,
+      "reasoning_tokens_total":0,"cluster":"normal_context"}
+```
+
+⚠️ **`cache_read_input_tokens` 字段存在但恒为 `0`** —— 3 次连发(同前缀 12633 token)
+以及经网关的 3.7k / 9.3k / 40k 前缀各连发 2 次、换 `DeepSeek-V4-Pro-Official` 复测,
+**全部回 0**, 从未观测到非零值。上游未真正做前缀缓存命中统计, 故下游看到的
+`prompt_tokens_details.cached_tokens` 恒为 0。本实现仍按上表映射该字段,
+上游一旦填值即自动生效(见 `src/providers/trae/stream.rs` 的 `parses_usage_and_maps_cached_and_reasoning`)。
+`*_total` 系列全为 0(会话累计量, 本实现无会话态), `cluster` 丢弃。
 
 ## 4. models端点映射
 
