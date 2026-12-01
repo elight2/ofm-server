@@ -37,5 +37,4 @@
 * Windows版本测试: 使用用户的默认wine prefix尝试启动Windows版程序, 启动成功即可
 
 ## 功能测试
-* 使用`ssh -i ~/.ssh/test test@127.0.0.1`测试pi, 按照[维护标准](./MAINTAIN.md)测试每个功能是否正常使用
-* **禁止使用所在用户**测试pi
+* 按照[维护标准](./MAINTAIN.md)对供应商的其中一个模型进行常规测试
