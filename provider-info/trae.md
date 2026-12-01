@@ -16,15 +16,15 @@
   来源: 抓包
 * 回调端口 `40909`(官方硬编码)。
 * 授权页 query 关键项: `login_version=1`、`auth_from=trae`、`login_channel=native_ide`、
-  `plugin_version=2.3.102387`、`auth_type=local`、`client_id=ono9krqynydwx5`、`redirect=0`、
-  `x_app_version=3.4.18`(易变: 版本常量)、`x_app_type=stable`、`code_challenge`、`code_challenge_method=S256`。
+  `plugin_version=2.3.110868`、`auth_type=local`、`client_id=ono9krqynydwx5`、`redirect=0`、
+  `x_app_version=3.4.28`(易变: 版本常量)、`x_app_type=stable`、`code_challenge`、`code_challenge_method=S256`。
 * 回调返回的 query 直接含授权码: `authCodeInfo.AuthCode`(44 字符)+ `ExpireAt` + `ExpireDuration:600000`,
   以及 `host=https://api.trae.com.cn`。直接取 `AuthCode`, 无需再调 `GetPCAuthCode`。
 * 换令牌端点: `POST <回调返回 host>/trae/api/v3/oauth/ExchangeToken`(无认证)。
   来源: 抓包
-* 换令牌 body: `{ClientID, AuthCode, CodeVerifier, DeviceInfo{...}, IDEVersion:"3.4.18"}`。
+* 换令牌 body: `{ClientID, AuthCode, CodeVerifier, DeviceInfo{...}, IDEVersion:"3.4.28"}`。
 * `DeviceInfo` 关键字段: `DeviceID`/`MachineID`/`PlatformCode:"IDE_PC"`/`DeviceType:"PC"`/
-  `DeviceName`/`DeviceModel:""`/`ClientVersion:"3.4.18"`/`DevicePublicKey`(PEM EC prime256v1)/
+  `DeviceName`/`DeviceModel:""`/`ClientVersion:"3.4.28"`/`DevicePublicKey`(PEM EC prime256v1)/
   `DeviceBrand:""`/`DeviceCPU`/`OSInfo:"linux"`/`OSVersion`。
 * `machine_id`(64hex)/`device_id`(数字)/`DevicePublicKey` 同源于本机一对 EC P-256 密钥,
   **必须一起持久化**, 不能每次重新生成(服务端绑定设备, `DeviceBindStatus: BOUND`)。
@@ -64,8 +64,8 @@
 * `user-agent: TraeClient/TTNet`(**强制, 准入标签**): 换其他 UA → HTTP 200 + 流内 `event:error code:4011`(限流)。
 * `authorization: Cloud-IDE-JWT <jwt>`(强制): 缺失 → `401 {"code":1001}`。
 * `x-app-version` + `x-app-version-code` + `x-ide-version` + `x-ide-version-code`(四者齐全):
-  缺任一 → `400 expr_path=app_version_code`。版本常量: `x-app-version` = `x-ide-version` = `3.4.18`,
-  两个 version-code 均为 `20261110`(易变: 版本常量)。`x-device-type` = `linux`(不是 `PC`)。
+  缺任一 → `400 expr_path=app_version_code`。版本常量: `x-app-version` = `x-ide-version` = `3.4.28`,
+  两个 version-code 均为 `20260212`(易变: 版本常量)。`x-device-type` = `linux`(不是 `PC`)。
 * `x-machine-id`/`x-device-id` 不强制, 照抄官方。`accept: */*`、`x-device-cpu`、`x-os-version`、
   `x-flow-traceparent` 照抄官方。官方**不发** `X-Cloudide-Token`/`X-Ide-Token`/`X-Uid`。
 * ⚠️ 陷阱: 若 HTTP 库便捷 JSON 方法又手动设 `content-type`, 会发两个 `Content-Type` 头,
@@ -130,7 +130,7 @@
 
 * 端点: `POST https://api.trae.cn/trae/api/v3/oauth/ExchangeToken`(无认证)。
   来源: 抓包
-* body: `{ClientID, ClientSecret:"", RefreshToken, DeviceInfo{...}, DeviceProof{...}, IDEVersion:"3.4.18"}`。
+* body: `{ClientID, ClientSecret:"", RefreshToken, DeviceInfo{...}, DeviceProof{...}, IDEVersion:"3.4.28"}`。
 * `DeviceProof` 签名: `["POST","/trae/api/v3/oauth/ExchangeToken",ClientID,RefreshToken,
   Timestamp,Nonce].join("\n")`, 用设备私钥 ECDSA-SHA256 → DER → 标准 base64。
   **注意 signing payload 是 RefreshToken 本身**, 不是 JSON body。

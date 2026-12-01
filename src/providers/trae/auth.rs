@@ -91,7 +91,7 @@ pub fn authorize_url(device: &Device, challenge: &str, trace_id: &str) -> String
         ("login_version", "1".into()),
         ("auth_from", "trae".into()),
         ("login_channel", "native_ide".into()),
-        ("plugin_version", "2.3.102387".into()),
+        ("plugin_version", api::BUILD_VERSION.into()),
         ("auth_type", "local".into()),
         ("client_id", api::CLIENT_ID.to_string()),
         ("redirect", "0".into()),
