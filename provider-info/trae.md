@@ -3,11 +3,23 @@
 > 只记录结论, 不记录分析过程。
 > 每条结论标明来源: `<模块名/包名>` + `@ "<可搜索锚点>"`; 抓包/实测结论写 `来源: 抓包` / `来源: 实测`。
 
-* 文档更新日期: 未知
+* 文档更新日期: 2026-12-01(按最新版 Windows 客户端抓包 + 解包复核)
 * 版本(安装包文件名里): `2.3.110868`
 * 下载URL(Windows x64): `https://lf-cdn.trae.com.cn/obj/trae-com-cn/pkg/app/releases/stable/2.3.110868/win32/TRAE_CN-Setup-x64.exe`
 * 版本查询接口: `GET https://api.trae.cn/icube/api/v1/native/version/trae/cn/latest` → `data.manifest.win32.versions[region=cn]`(含 `version` + `url`)
-* 解包方式: 未知
+  最新查询仍返回 `version=3.4.28` / `2.3.110868`, 与下文常量一致(2026-12-01)。
+* 解包方式: `7z x` 解出安装包 PE 节与资源; 协议要点由 payload 内 bundle 的字符串锚点
+  (`llm_utils_chat`/`batch_get_detail_param`/`getClientHeaders`) 配合 mitmproxy 抓包确认。
+* 版本常量(两个 version-code 易变): `app_version` = `ide_version`(请求头) = `3.4.28`;
+  登录/刷新 body 的 `IDEVersion` 也传 `3.4.28`; `buildVersion` = `2.3.110868`。
+  两个 version-code = `20261124`(见「对话」)。来源: 抓包(最新版 Windows 客户端) + 版本查询接口
+* 解包复核(2026-12-01): 最新版客户端路径清单与本实现用的端点一致, **无「接口版本低」证据**:
+  * 对话仍走 `/api/agent/v3/llm_utils_chat`(虽然 bundle 里另有 `/api/agent/v5/{generate,invoke,compact,stop}` 路径),
+    本次抓包对话**未走 v5**。
+  * 目录 `/api/ide/v1/batch_get_detail_param`、签到 `/api/v2/ug/checkin_credits/*`、
+    余额 `/api/v2/pay/ide_user_ent_usage` 都仍在用。
+  * 官方客户端给请求注入普通头的主要是 `getClientHeaders()`(注入 `x-ide-version-code` 等)
+    与风险头函数 `m()`(注入设备/平台头), 本实现只补齐与明文分支兼容的普通头(见「对话」请求头)。
 
 ## 登录
 
@@ -77,8 +89,8 @@
   `app-version: 3.4.28`、`x-user-region: CN`、`x-device-brand: 20216`(= slardarAid)、`x-harness: 1`。
 * 追踪三头共用同一 trace id: `traceparent: 00-<32hex>-<16hex>-01`、
   `x-custom-trace-id: <32hex>`、`x-flow-traceparent: 04-<32hex>-<16hex>-01`(抓包验证)。
-* `x-machine-id`/`x-device-id` 不强制, 照抄官方。`accept: */*`、`x-flow-traceparent` 照抄官方。
-  官方**不发** `X-Cloudide-Token`/`X-Ide-Token`/`X-Uid`。
+* `x-machine-id`/`x-device-id` 不强制, 用凭证里的登录绑定值(同上, 不照抄抓包)。
+  `accept: */*` 照抄官方。官方**不发** `X-Cloudide-Token`/`X-Ide-Token`/`X-Uid`。
 * ⚠️ 陷阱: 若 HTTP 库便捷 JSON 方法又手动设 `content-type`, 会发两个 `Content-Type` 头,
   上游报 `400 expr_path=app_id`(**报错字段误导, 真实原因是重复头**)。必须手动序列化后只设一次头。
 
