@@ -65,7 +65,11 @@
 * `authorization: Cloud-IDE-JWT <jwt>`(强制): 缺失 → `401 {"code":1001}`。
 * `x-app-version` + `x-app-version-code` + `x-ide-version` + `x-ide-version-code`(四者齐全):
   缺任一 → `400 expr_path=app_version_code`。版本常量: `x-app-version` = `x-ide-version` = `3.4.28`,
-  两个 version-code 均为 `20260212`(易变: 版本常量)。`x-device-type` = `linux`(不是 `PC`)。
+  `x-app-version-code` = `20260212`, `x-ide-version-code` = `20261110`(易变: 版本常量)。
+  ⚠️ `x-ide-version-code` 是**模型目录与新模型可用的闸门**(实测): 传 `20260212` 只回 6 个旧模型,
+  且 `deepseek-v4.1-flash` 对话报 `4001`; 传 `20261110` 回完整 21 个(17 普通 + 4 VIP)且对话正常。
+  两个 version-code 不一致是实测结论, **不要自作主张统一**。来源: 实测 + 抓包(Windows 3.4.25 客户端)。
+* `x-device-type` = `linux`(不是 `PC`)。
 * `x-machine-id`/`x-device-id` 不强制, 照抄官方。`accept: */*`、`x-device-cpu`、`x-os-version`、
   `x-flow-traceparent` 照抄官方。官方**不发** `X-Cloudide-Token`/`X-Ide-Token`/`X-Uid`。
 * ⚠️ 陷阱: 若 HTTP 库便捷 JSON 方法又手动设 `content-type`, 会发两个 `Content-Type` 头,

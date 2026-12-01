@@ -1,14 +1,15 @@
 //! 模型目录（`/v1/models` 的数据来源）。
 //!
-//! 协议见 `provider-info/trae.md` §4：请求体是固定常量（11 个 function），
-//! 响应约 2.7 MB，只需从中取 `function == "solo_agent"`、
-//! `usage == "chat_completion"` 且对用户可见的 `config_name`。
+//! 协议见 `provider-info/trae.md`「模型列表」：请求体是固定常量（11 个 function），
+//! 响应约 3 MB（取决于 `x-ide-version-code` 头，见下），只需从中取
+//! `function == "solo_agent"`、`usage == "chat_completion"` 且对用户可见的 `config_name`。
 //!
-//! **过滤 `is_invisible_to_user == true`**（§4）：该标志精确界定官方客户端 UI
-//! 的展示集合 —— `solo_agent` 下 56 个可对话条目里 38 个为 true，剩余 18 个与
-//! 官方客户端实际列出的模型完全一致。为与官方客户端行为对齐，这里同样过滤。
-//! 注意：被过滤的条目在 API 层仍可调用（如 `glm-5.2` 实测可用），
-//! 过滤只是复刻 UI 行为，不代表上游不可用。
+//! **过滤 `is_invisible_to_user == true`**（「模型列表」）：该标志精确界定官方客户端 UI
+//! 的展示集合。抓包验证口径：完整目录 `solo_agent` 下 60 个可对话条目里 39 个为 true，
+//! 剩余 21 个 = 官方客户端的 17 普通 + 4 VIP（客户端本地的 auto 不在服务端目录里）。
+//! ⚠️ 前提是请求头 `x-ide-version-code=20261110`：传 `20260212` 时上游只回 6 个旧模型，
+//! 这是 6 模型回归的根因（见 `provider-info/trae.md`「对话」）。
+//! 被过滤的条目在 API 层仍可调用，过滤只是复刻 UI 行为，不代表上游不可用。
 
 use serde::{Deserialize, Serialize};
 
@@ -322,9 +323,9 @@ mod tests {
         assert!(c.first_error().is_none());
     }
 
-    /// 真实抓包回归：`tmp/trae-capture/flows.jsonl` 的 2757110 字节响应。
+    /// 真实抓包回归：`batch_get_detail_param` 的完整目录响应（x-ide-version-code=20261110）。
     #[test]
-    fn 真实抓包过滤后得到_18_个可见模型() {
+    fn 真实抓包过滤后得到_21_个可见模型() {
         let Ok(text) = std::fs::read_to_string("tmp/trae-capture/flows.jsonl") else {
             return;
         };
@@ -334,16 +335,18 @@ mod tests {
             if !url.contains("batch_get_detail_param") {
                 return None;
             }
-            let body = v.get("resp_body")?.as_str()?;
-            Some(body.to_string())
+            v.get("resp_body")
+                .or_else(|| v.get("response_body_text"))
+                .and_then(|s| s.as_str())
+                .map(str::to_string)
         }) else {
             return;
         };
         let catalog: Catalog = serde_json::from_str(&body).expect("真实响应解析失败");
         let models = to_models(&catalog);
-        // §4：solo_agent 下 56 个可对话条目，过滤 `is_invisible_to_user == true`
-        // 后剩 18 个，与官方客户端 UI 实际展示的模型数一致。
-        assert_eq!(models.len(), 18, "§4 实测口径为 18 个可见模型");
+        // 完整目录：solo_agent 下 60 个可对话条目，过滤 `is_invisible_to_user == true`
+        // 后剩 21 个 = 官方客户端的 17 普通 + 4 VIP（auto 是客户端本地项，不在目录里）。
+        assert_eq!(models.len(), 21, "完整目录口径为 21 个可见模型");
         assert!(
             !models.iter().any(|m| m.model == "glm-5.2"),
             "glm-5.2 标 is_invisible_to_user=true，应被过滤（API 层仍可调用）"
@@ -360,13 +363,13 @@ mod tests {
         assert_eq!(glm.display_name.as_deref(), Some("GLM-5.3"));
         assert!(
             models.iter().all(|m| m.rate.is_some()),
-            "可见 18 条均带 consumption_rate"
+            "可见 21 条均带 consumption_rate"
         );
     }
 
-    /// 真实抓包：未过滤口径应为 56 条（保住 §4 的原始计数依据）。
+    /// 真实抓包：未过滤口径应为 60 条（保住原始计数依据）。
     #[test]
-    fn 真实抓包未过滤为_56_个可对话模型() {
+    fn 真实抓包未过滤为_60_个可对话模型() {
         let Ok(text) = std::fs::read_to_string("tmp/trae-capture/flows.jsonl") else {
             return;
         };
@@ -376,7 +379,10 @@ mod tests {
             if !url.contains("batch_get_detail_param") {
                 return None;
             }
-            Some(v.get("resp_body")?.as_str()?.to_string())
+            v.get("resp_body")
+                .or_else(|| v.get("response_body_text"))
+                .and_then(|s| s.as_str())
+                .map(str::to_string)
         }) else {
             return;
         };
@@ -391,12 +397,12 @@ mod tests {
             .iter()
             .filter(|c| c.usage == "chat_completion" && !c.config_name.is_empty())
             .collect();
-        assert_eq!(chat.len(), 56, "§4 未过滤口径为 56 个可对话条目");
+        assert_eq!(chat.len(), 60, "完整目录口径为 60 个可对话条目");
         let hidden = chat
             .iter()
             .filter(|c| c.is_invisible_to_user == Some(true))
             .count();
-        assert_eq!(hidden, 38, "§4 其中 38 个 is_invisible_to_user=true");
-        assert_eq!(chat.len() - hidden, 18, "剩余 18 个与官方 UI 一致");
+        assert_eq!(hidden, 39, "其中 39 个 is_invisible_to_user=true");
+        assert_eq!(chat.len() - hidden, 21, "剩余 21 个与官方 UI 一致");
     }
 }
