@@ -1,6 +1,6 @@
 //! CLI 子命令：`login` / `claim` / `status` / `refresh` / `clear` / `config` / `serve`（默认）。
 //!
-//! 运行目录固定为当前工作目录（配置与 `providers/` 都在其中）。
+//! 运行目录固定为可执行文件所在目录（配置与 `providers/` 都在其中）。
 
 pub mod claim;
 pub mod clear;
@@ -14,9 +14,20 @@ use clap::{Parser, Subcommand};
 /// 「全部供应商」的占位参数：`claim` / `status` / `refresh` 传入该值时遍历所有供应商。
 pub const ALL: &str = "all";
 
-/// 运行目录：当前工作目录。
+/// 运行目录：可执行文件所在目录。
+///
+/// **不看当前工作目录**：`cd /tmp && /opt/ofm-server/ofm-server status all` 与
+/// `cd /opt/ofm-server && ./ofm-server status all` 读写的是同一份配置与凭证。
+///
+/// 无法取得 exe 路径时（理论上仅在极端异常环境）退回当前工作目录。
 pub fn root() -> std::path::PathBuf {
-    std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))
+    std::env::current_exe()
+        .ok()
+        // `current_exe` 可能返回指向 exe 的符号链接，解析成真实路径，
+        // 避免经符号链接启动时把运行目录定位到链接所在目录。
+        .map(|exe| std::fs::canonicalize(&exe).unwrap_or(exe))
+        .and_then(|exe| exe.parent().map(std::path::Path::to_path_buf))
+        .unwrap_or_else(|| std::path::PathBuf::from("."))
 }
 
 #[derive(Debug, Parser)]
