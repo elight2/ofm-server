@@ -2,11 +2,10 @@
 
 ## 简介
 * [ofm插件](https://github.com/Ebony-Vinyl/dsh-our-free-model)的服务器重写版本, 部分逻辑参考其代码
-* 聚合免费大模型
+* 聚合各家免费额度, 转发为 OpenAI Chat Completions API, [上游供应商信息](./PROVIDERS.md)
 * 自动签到: 定时检查签到, 领取每日积分
-* [领鸡蛋1](https://freeegg.top/)
-* [领鸡蛋2](https://jidan.si/)
-* 供应商信息: PROVIDERS.md
+* [赛博鸡蛋1](https://freeegg.top/)
+* [赛博鸡蛋2](https://jidan.si/)
 
 ## 使用方法
 
@@ -31,7 +30,6 @@
 * 部分客户端可以直接填写API配置, 不需要插件
 
 ### API配置
-* 导出api使用`OpenAI Chat Completions`格式
 * 默认不检查api key, 可以使用配置文件手动开启
 * 服务端口: 默认`3060`
 * 转发出的模型名称: `供应商id/模型名`
