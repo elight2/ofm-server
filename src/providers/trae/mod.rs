@@ -28,7 +28,9 @@ use crate::core::events::EventStream;
 use crate::core::provider::{ChatRequest, ClaimReport, ModelInfo, Provider, ProviderError};
 
 use api::{
-    APP_VERSION, APP_VERSION_CODE, HOST_API5, HttpError, IDE_VERSION_CODE, UA_TTNET, UA_VSCODE,
+    APP_VERSION, APP_VERSION_CODE, DEVICE_BRAND, DEVICE_CPU_WINDOWS, DEVICE_TYPE_WINDOWS,
+    HOST_API5, HttpError, IDE_VERSION_CODE, IDE_VERSION_TYPE, OS_VERSION_WINDOWS, PACKAGE_TYPE,
+    UA_TTNET, UA_VSCODE, USER_REGION,
 };
 use credential::Credential;
 
@@ -87,6 +89,9 @@ impl TraeProvider {
     }
 
     fn chat_headers(&self, token: &str, cred: &Credential) -> Vec<(&'static str, String)> {
+        // 官方客户端把同一个 trace id 同时放进 traceparent / x-custom-trace-id /
+        // x-flow-traceparent（抓包验证）。这里也共用一个，避免各头互不相关的“伪造痕迹”。
+        let (trace_id, span_id) = trace_ids();
         vec![
             ("user-agent", UA_TTNET.to_string()),
             ("authorization", format!("Cloud-IDE-JWT {token}")),
@@ -98,16 +103,27 @@ impl TraeProvider {
             // 且新模型对话报 4001；20261124(最新客户端) 回完整 21 个(17 普通 + 4 VIP)。
             // 实测见 provider-info/trae.md「对话」。
             ("x-ide-version-code", IDE_VERSION_CODE.to_string()),
+            // 以下 6 个是官方 Windows 客户端固定头（方案1 补齐，贴近官方请求指纹）。
+            ("x-ide-version-type", IDE_VERSION_TYPE.to_string()),
+            ("package-type", PACKAGE_TYPE.to_string()),
+            ("app-version", APP_VERSION.to_string()),
+            ("x-user-region", USER_REGION.to_string()),
+            ("x-device-brand", DEVICE_BRAND.to_string()),
+            ("x-harness", "1".to_string()),
+            // 凭证绑定的 machine_id/device_id 保持原样，不能照抄抓包值（会掉登录）。
             ("x-machine-id", cred.machine_id.clone()),
             ("x-device-id", cred.device_id.clone()),
-            ("x-device-cpu", device::cpu_model()),
-            ("x-device-type", std::env::consts::OS.to_string()),
-            ("x-os-version", device::os_version()),
+            // 非绑定的平台字符串：固定取官方 Windows 客户端值，不读当前系统。
+            ("x-device-cpu", DEVICE_CPU_WINDOWS.to_string()),
+            ("x-device-type", DEVICE_TYPE_WINDOWS.to_string()),
+            ("x-os-version", OS_VERSION_WINDOWS.to_string()),
             // 模型目录接口靠这个头做准入：缺失时 HTTP 200 但每个 function 都回
-            // `error_code 2001 ... not found`（见 provider-info/trae.md §4）。
+            // `error_code 2001 ... not found`（见 provider-info/trae.md「模型列表」）。
             // 对话接口同一值放 body `app_id`，两处都要与官方客户端一致。
             ("x-app-id", chat::APP_ID.to_string()),
-            ("x-flow-traceparent", flow_traceparent()),
+            ("traceparent", format!("00-{trace_id}-{span_id}-01")),
+            ("x-custom-trace-id", trace_id.clone()),
+            ("x-flow-traceparent", format!("04-{trace_id}-{span_id}-01")),
             ("content-type", "application/json".to_string()),
             ("accept", "*/*".to_string()),
         ]
@@ -249,14 +265,14 @@ fn token_expired(cred: &Credential) -> bool {
     now + 60_000 >= exp
 }
 
-/// `04-<trace32hex>-<span16hex>-01`（W3C traceparent 的简化形态，照抄官方）。
-fn flow_traceparent() -> String {
+/// 生成一次请求共用的 trace id / span id（官方三头共用同一 trace id，见 [`chat_headers`]）。
+/// trace id 32 位十六进制、span id 16 位十六进制，与 W3C traceparent 同形。
+fn trace_ids() -> (String, String) {
     let mut buf = [0u8; 24];
     let _ = getrandom::fill(&mut buf);
-    format!(
-        "04-{}-{}-01",
+    (
         crate::core::text::hex_lower(&buf[..16]),
-        crate::core::text::hex_lower(&buf[16..24])
+        crate::core::text::hex_lower(&buf[16..24]),
     )
 }
 
@@ -467,14 +483,40 @@ mod tests {
 
     #[test]
     fn traceparent_shape() {
-        let t = flow_traceparent();
-        let parts: Vec<&str> = t.split('-').collect();
-        assert_eq!(parts.len(), 4);
-        assert_eq!(parts[0], "04");
-        assert_eq!(parts[1].len(), 32);
-        assert_eq!(parts[2].len(), 16);
-        assert_eq!(parts[3], "01");
-        assert!(parts[1].chars().all(|c| c.is_ascii_hexdigit()));
+        // 三头共用同一 trace/span（官方抓包形态）。
+        let provider = TraeProvider {
+            root: PathBuf::new(),
+            client: api::client().expect("http client"),
+            refresh_lock: tokio::sync::Mutex::new(()).into(),
+        };
+        let cred = Credential {
+            token: String::new(),
+            refresh_token: String::new(),
+            refresh_expire_at: None,
+            token_expire_at: None,
+            machine_id: String::new(),
+            device_id: String::new(),
+            bound_device_id: None,
+            device_bind_status: None,
+            checkin_device_id: None,
+            device_private_key_pem: String::new(),
+        };
+        let headers = provider.chat_headers("", &cred);
+        let get = |k| {
+            headers
+                .iter()
+                .find(|(name, _)| *name == k)
+                .map(|(_, v)| v.as_str())
+                .expect("header exists")
+        };
+        let tp = get("traceparent");
+        let fp = get("x-flow-traceparent");
+        let ct = get("x-custom-trace-id");
+        assert!(tp.starts_with("00-"));
+        assert!(fp.starts_with("04-"));
+        assert_eq!(&tp[3..35], ct);
+        assert_eq!(&fp[3..35], ct);
+        assert_eq!(&tp[36..52], &fp[36..52]);
     }
 
     #[test]

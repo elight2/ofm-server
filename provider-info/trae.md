@@ -69,9 +69,16 @@
   ⚠️ version-code 是**模型目录与新模型可用的闸门**(实测): 传 `20260212` 只回 6 个旧模型,
   且 `deepseek-v4.1-flash` 对话报 `4001`; 传 `20261124` 回完整 21 个(17 普通 + 4 VIP)且对话正常。
   要随客户端版本一起更新这两个值, **不要只改其中一个**。
-* `x-device-type` = `linux`(不是 `PC`)。
-* `x-machine-id`/`x-device-id` 不强制, 照抄官方。`accept: */*`、`x-device-cpu`、`x-os-version`、
-  `x-flow-traceparent` 照抄官方。官方**不发** `X-Cloudide-Token`/`X-Ide-Token`/`X-Uid`。
+* `x-device-type` = `windows`、`x-os-version` = `Windows 11 IoT Enterprise LTSC 2024`、
+  `x-device-cpu` = `Intel`(照抄官方 Windows 客户端固定值; 这三个是**非绑定平台字符串**,
+  不随运行系统变化, 与请求指纹相关)。`machine_id`/`device_id` 仍用凭证里的登录绑定值,
+  **绝不能照抄抓包值**(会与 JWT 设备绑定校验冲突)。
+* 官方固定头(方案1补齐, 与明文分支兼容): `x-ide-version-type: stable`、`package-type: stable_cn`、
+  `app-version: 3.4.28`、`x-user-region: CN`、`x-device-brand: 20216`(= slardarAid)、`x-harness: 1`。
+* 追踪三头共用同一 trace id: `traceparent: 00-<32hex>-<16hex>-01`、
+  `x-custom-trace-id: <32hex>`、`x-flow-traceparent: 04-<32hex>-<16hex>-01`(抓包验证)。
+* `x-machine-id`/`x-device-id` 不强制, 照抄官方。`accept: */*`、`x-flow-traceparent` 照抄官方。
+  官方**不发** `X-Cloudide-Token`/`X-Ide-Token`/`X-Uid`。
 * ⚠️ 陷阱: 若 HTTP 库便捷 JSON 方法又手动设 `content-type`, 会发两个 `Content-Type` 头,
   上游报 `400 expr_path=app_id`(**报错字段误导, 真实原因是重复头**)。必须手动序列化后只设一次头。
 

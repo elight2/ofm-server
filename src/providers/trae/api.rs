@@ -24,6 +24,20 @@ pub const BUILD_VERSION: &str = "2.3.110868";
 
 pub const UA_TTNET: &str = "TraeClient/TTNet";
 pub const UA_VSCODE: &str = "VSCode 1.107.1 (Trae CN)";
+
+/// 官方 Windows 客户端的非绑定平台标识（抓包固定值）。
+///
+/// 注意：`machine_id`/`device_id` 是登录时绑定的凭证字段，不能照抄抓包值；
+/// 这里只固定那些与登录无关、官方 Windows 客户端每次都发相同值的头。
+/// 改平台字符串只为贴近官方请求指纹，不影响服务端鉴权。
+pub const DEVICE_TYPE_WINDOWS: &str = "windows";
+pub const OS_VERSION_WINDOWS: &str = "Windows 11 IoT Enterprise LTSC 2024";
+pub const DEVICE_CPU_WINDOWS: &str = "Intel";
+/// 官方 slardarAid/app id，与设备品牌头同源（见解包 `ahaNet.slardarAid`）。
+pub const DEVICE_BRAND: &str = "20216";
+pub const IDE_VERSION_TYPE: &str = "stable";
+pub const PACKAGE_TYPE: &str = "stable_cn";
+pub const USER_REGION: &str = "CN";
 pub const UA_ELECTRON: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) TraeCN/1.107.1 Chrome/142.0.7444.235 Electron/39.2.7 Safari/537.36";
 
 /// 控制面响应信封（与 `/api/agent/v3/*` 的 `{"code":…}` 不同）。
