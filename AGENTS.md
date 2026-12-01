@@ -6,8 +6,8 @@
 # 资料文件
 * 工作时, 临时目录使用`/tmp/ofm-server/`, **禁止使用/tmp下其他位置**, 并且在工作结束后**清空**
 * openai api完整文档: `~/tools/docs/openai-openapi/`
-* `./testdata/`: 本项目的测试目录, 其中测试用凭证由用户提供, **完成工作后清空**
-* `./provider-info/`: 供应商的协议分析及编写模板
+* `./testdata/`: 本项目的测试目录, 测试前从`~/services/ofm-server`复制测试凭证, **禁止对复制来的凭证进行refresh测试**, **完成工作后清空测试目录**
+* `./provider-info/`: 供应商的客户端分析及编写模板
 
 # 工作记录
 * 修改好一个功能后git提交文件，标明`[Committed by Agent]`，并且写清楚修改了什么
