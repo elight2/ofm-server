@@ -16,9 +16,25 @@
 
 |编号|id|图片识别|工具调用|倍率信息|缓存读取信息|签到|令牌刷新|
 |-|-|-|-|-|-|-|-|
-|1|trae|x|x|x|x|x|x|
+|1|trae|x|x|x| |x|x|
 |2|raccoon|x|x|x|x|x| |
 |3|codearts|x|x|x|x|x|x|
 |4|minimax|x|x| |x|x|x|
-|5|loomy|x|x| | |x| |
+|5|loomy|x|x| |x|x| |
 |6|workbuddy|x|x|x|x|x|x|
+
+备注:
+* 缓存读取信息: 指上游 `usage` 是否回缓存命中 token 并能透传给下游
+  (`prompt_tokens_details.cached_tokens`)。
+  - trae: `token_usage` 带 `cache_read_input_tokens` 字段, 但实测**恒为 `0`**
+    (3.7k / 9.3k / 40k 前缀各连发两次, `deepseek-v4.1-flash` 与
+    `DeepSeek-V4-Pro-Official` 全部回 0), 上游未真正上报命中, 故留空;
+    代码已把该字段映射到 `cached_tokens`(`providers/trae/stream.rs`), 字段若被上游填值即可自动生效。
+  - loomy: 协议文档早先记录的 usage 样例里没有缓存字段, 但实测连发两次同前缀第二次回
+    `cached_tokens: 3328`, 上游确实会下发, 已由通用 `core::chunk::parse_usage` 透传。
+  - raccoon: 上游在 `prompt_tokens_details.cached_tokens` 回值(3.3k 前缀第二次命中 3328)。
+  - minimax: `cache_read_input_tokens` 与 `input_tokens` **并列**, 本实现相加为
+    `prompt_tokens` 并单列 `cached_tokens`(见 `providers/minimax/stream.rs` 注释)。
+  - codearts: `prompt_cache_hit_tokens` / `prompt_tokens_details.cached_tokens`, 请求侧发
+    `prompt_cache_key`; 前缀需 ≥约 2560 token 才可能命中。
+  - workbuddy: `prompt_cache_hit_tokens` / `prompt_tokens_details.cached_tokens`。
