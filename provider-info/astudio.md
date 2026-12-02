@@ -101,6 +101,8 @@
   0 个账号 → `unbound`; 1 个 → 直接登录; >1 个 → `select-account`(带 `[{accountId,username}]`, 需选后重投 `accountId`)。
   来源: `index.mjs` @ `pollAstronWechatLogin`、@ `function parseAstronWechatScanData`(`status: pending/unbound/select-account/authenticated`)
 - 扫码后直接拿 `account_id(uid)+ssoSessionId` 当 cookie 走 `completeLogin`(无需先换 token)。
+- 终端实现(实测可行, 无需自研编解码): 二维码是 `mp.weixin.qq.com` 下的 **JPEG**(430×430, 含中心 logo); 用 `image` 解码 + `rqrr` 识别出 URL(ECC-H 容得下 logo), 再用 `qrcode` 以该 URL 重新编码渲染成终端半块字符(`Dense1x2`), 手机可直接扫; 仅需这三个现成库。
+  来源: 实测
 - 绑定(可选): `POST {sso}SSOService/wx/scanlogin/bind`,`x-www-form-urlencoded`: `fd`/`accountId`/`ssoSessionId`/`isNew`。
   来源: `index.mjs` @ `function bindAstronWechatSession`
 

@@ -13,6 +13,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+pub mod astudio;
 pub mod codearts;
 pub mod loomy;
 pub mod minimax;

@@ -11,12 +11,14 @@
 //!   后轮询令牌（需要用户在浏览器扫码 + 短信验证）
 //! * loomy：讯飞账号手机号 + 短信验证码（无浏览器）
 //! * workbuddy：浏览器授权 + **无本地回调**，轮询上游换令牌
+//! * astudio：微信扫码 + **终端二维码**（图片解码后重新渲染成终端方块，无需浏览器）
 
-use crate::providers::{codearts, loomy, minimax, raccoon, trae, workbuddy};
+use crate::providers::{astudio, codearts, loomy, minimax, raccoon, trae, workbuddy};
 
 /// 浏览器 OAuth 登录。
 pub async fn run(root: std::path::PathBuf, provider_id: &str) -> anyhow::Result<()> {
     match provider_id {
+        astudio::ID => astudio::auth::login(root).await,
         trae::ID => trae::auth::login(root).await,
         raccoon::ID => raccoon::auth::run(root).await,
         codearts::ID => codearts::auth::run(root).await,
@@ -24,7 +26,8 @@ pub async fn run(root: std::path::PathBuf, provider_id: &str) -> anyhow::Result<
         loomy::ID => loomy::auth::login(root).await,
         workbuddy::ID => workbuddy::auth::run(root).await,
         other => anyhow::bail!(
-            "未知供应商 `{other}`，可用: {}, {}, {}, {}, {}, {}",
+            "未知供应商 `{other}`，可用: {}, {}, {}, {}, {}, {}, {}",
+            astudio::ID,
             trae::ID,
             raccoon::ID,
             codearts::ID,
