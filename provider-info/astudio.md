@@ -131,9 +131,10 @@
 
 ### 响应信封
 
-- 普通接口统一 `{flag, code, desc, count, data, traceId}`; `code===0 && flag===true` 才算成功, 失败文案取 `desc`/`message`/`msg`/`error`。
+- 普通接口统一 `{flag, code, desc, count, data, traceId}`; 客户端 `unwrapEnvelope` 判成功**只看 `code===0`**(不校验 `flag`), 取 `data`(无则整体), 失败文案取 `desc`/`message`/`msg`/`error`。
   来源: `index.mjs` @ `function unwrapEnvelope`、@ `function messageFrom`
-- 会话失效判定: HTTP `401/403` 或 `code∈{1002,1005}`。来源: `isAstronSessionInvalidError`
+- 注意: `fetchModelBearerToken` 另单独校验 `payload.flag===true`, 比 `unwrapEnvelope` 更严。来源: `index.mjs` @ `fetchModelBearerToken`
+- 会话失效判定: HTTP `401/403` 或 `code∈{1002,1005}` 或 `code===80000`。来源: `isAstronSessionInvalidError`、来源: 实测
 
 ### 本地回环端点(复刻参考, 我方不实现)
 
@@ -147,12 +148,52 @@
 
 ## 模型列表
 
+- `GET {astronCodeApiUrl}/api/v1/model-manager/models`, `Authorization: Bearer <modelBearerToken>`。来源: 实测
+- **主机是 `astronstudio-api-volces-prod.xf-yun.com`**, 不是 `agent.xfyun.cn`(后者即使用 cookie 也 404/登录异常)。来源: 实测
+- 响应 `{code:0,message:"success",data:{models:[...]}}`, 取 `data.models[].slug` 作对外模型名, `display_name` 仅展示。来源: 实测
+- 只保留 `supported_in_api==true` 且 `visibility=="list"` 的模型。来源: 实测
+- 上游无计费倍率字段, `rate` 恒空。来源: 实测
+- 9 个模型(2026-12-02 实测): `xopglm52`/`astronclaw-auto`/`xopdsv4flash0731in`/`xopdeepseekv4pro0813`/`spark-x2.6`/`spark-x2.6-4b`/`zhipu/glm-5.3`/`zhipu/glm-5.3-flash`/`xdeepseek-flash-in`; 仅 `xdeepseek-flash-in` 支持图片(`input_modalities` 含 `image`)。(易变: 随账号权限变化) 来源: 实测
+
 ## 对话
+
+- 只用 OpenAI **Responses API**: `POST {astronCodeApiUrl}/model-gateway/v1/responses`, `Authorization: Bearer <modelBearerToken>`。来源: 实测
+- `/model-gateway/v1/chat/completions` 一律 404 `API endpoint not found`; 必须走 `/responses`。来源: 实测
+- 请求 `{model, input:[...], stream, tools?, tool_choice?}`; `input` 项 `user`/`assistant`/`system` 用 `{role, content}`, `content` 可为字符串或数组。来源: 实测
+- 内容数组: 文本 `{type:"input_text",text}`, 图片 `{type:"input_image",image_url:"data:..."}`。来源: 实测
+- 工具定义比 chat 少一层 `function`: `{type:"function", name, description, parameters}`。来源: 实测
+- `tool_choice` 支持 `"auto"`/`"none"`/`"required"`/`{type:"function",name}`, 均实测生效。来源: 实测
+- 历史里的助手工具调用回传为顶层项 `{type:"function_call", call_id, name, arguments}`; 工具结果 `{type:"function_call_output", call_id, output}`。来源: 实测
+- 流式每帧带 `event:` 名, `data` 为事件对象(SSE)。来源: 抓包
+- 正文增量 `response.output_text.delta {delta}`; 思考摘要增量 `response.reasoning_summary_text.delta {delta}`。来源: 抓包
+- 工具调用: `response.output_item.added {item:{type:"function_call",call_id,name}, output_index}` + `response.function_call_arguments.delta {delta, output_index}`。来源: 抓包
+- `output_index` 是输出项位置(前面可能有 reasoning 项), 下游 `tool_calls[].index` 须从 0 连续编号, 故需重映射。来源: 实测
+- 结束 `response.completed {response:{usage:{input_tokens,output_tokens,total_tokens,input_tokens_details.cached_tokens,output_tokens_details.reasoning_tokens}}}`。来源: 抓包
+- 未正常结束 `response.incomplete {response.incomplete_details.reason}`(如 `max_output_tokens`→length)。来源: 实测
+- 错误 `{"error":{code,message,type}}`: `invalid_prompt`→参数错误, `model_not_found`→模型不可用, `rate_limit_exceeded`→限流。来源: 实测
+- 各模型默认推理强度 `high`(`default_reasoning_level`), 不传 `reasoning` 即默认且仍出思考摘要。来源: 实测
+- 实测(2026-12-02): 非流式/流式/工具调用/工具结果回传/图片(仅 vision 模型)均正常。来源: 实测
 
 ## 令牌刷新
 
+- `POST {authBaseUrl}auth/bearer-token`(Cookie 鉴权, 无 body) → `data.modelBearerToken`(HS256 JWT)。来源: 实测
+- 刷新无需重新扫码, 只要登录 Cookie(`ssoSessionId`/`token`)仍有效; 返回新 JWT 覆盖旧的。来源: 实测
+- JWT `exp` 即到期时间(秒); 当前令牌 exp 约 3 年后(`1890881854`)。(易变) 来源: 实测
+- 失败(`flag=false`/`code≠0`/`80000`) → 登录态失效, 需重新登录。来源: 实测
+
 ## 余额获取
+
+- `GET {authBaseUrl}points/balance`(Cookie 鉴权)。来源: 实测
+- 响应 `data`: `{totalAmount,totalBalance,memberTotal/Balance,buyTotal/Balance,activityTotal/Balance,spark...,activityNextExpireTime}`; 对外主数字取 `totalBalance`。来源: 实测
+- 实测(2026-12-02): `totalAmount=1800`, `totalBalance=493`。来源: 实测
 
 ## 签到
 
+- **无每日签到接口**; 客户端只有兑换码 `POST {authBaseUrl}redeem-codes/redeem` body `{code}` 与 `POST {authBaseUrl}client/configs/query`。来源: `index.mjs` @ `redeemAstronCode`、@ `getAstronSparkPointsConfig`
+- 故 `claim` 恒报"签到活动未开启", 不发请求。来源: 实测
+
 ## 异常响应
+
+- 账号网关信封 `{flag,code,desc,data}`; 登录异常为 `code=80000` "登录异常，请重新登录"。来源: 实测
+- 模型网关错误为 `{"error":{code,message,type}}` 或 `{code,flag,desc}` 信封。来源: 实测
+- HTTP `401/403` 或 `code=80000` → 凭证失效。来源: 实测

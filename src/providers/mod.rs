@@ -40,5 +40,6 @@ pub fn build_registry(root: &Path) -> anyhow::Result<Registry> {
     registry.register(Arc::new(MinimaxProvider::new(root.to_path_buf())?) as Arc<dyn Provider>);
     registry.register(Arc::new(LoomyProvider::new(root.to_path_buf())?) as Arc<dyn Provider>);
     registry.register(Arc::new(WorkBuddyProvider::new(root.to_path_buf())?) as Arc<dyn Provider>);
+    registry.register(Arc::new(astudio::AstudioProvider::new(root.to_path_buf())?) as Arc<dyn Provider>);
     Ok(registry)
 }

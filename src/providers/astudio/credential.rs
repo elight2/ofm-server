@@ -55,9 +55,34 @@ pub struct Credential {
 }
 
 impl Credential {
+    pub fn load(root: &Path) -> Result<Option<Self>, credential::CredentialError> {
+        credential::load(root, PROVIDER)
+    }
+
     pub fn store(&self, root: &Path) -> Result<(), credential::CredentialError> {
         credential::store(root, PROVIDER, self)
     }
+
+    /// 模型 Bearer 是否已到期或即将到期（留 [`EXPIRY_MARGIN_SECS`] 余量）。
+    ///
+    /// `model_bearer_exp` 缺失时视为未过期（无从判断，交给上游 401 再刷新）。
+    pub fn model_bearer_expired(&self) -> bool {
+        match self.model_bearer_exp {
+            Some(exp) => now_secs() + EXPIRY_MARGIN_SECS >= exp,
+            None => false,
+        }
+    }
+}
+
+/// 判定「即将到期」的提前量（秒）。
+const EXPIRY_MARGIN_SECS: i64 = 60;
+
+/// 当前 Unix 秒时间戳。
+pub(crate) fn now_secs() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 /// 当前 Unix 毫秒时间戳。

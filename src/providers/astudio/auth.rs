@@ -17,7 +17,11 @@ use anyhow::{Context, Result, bail};
 use serde_json::Value;
 
 use super::credential::{self, Credential};
-use super::{AUTH_BASE, SSO_BASE, STUDIO_VERSION, qr};
+use super::{
+    AUTH_BASE, SSO_BASE, STUDIO_VERSION,
+    api::{message_of, unwrap_envelope},
+    qr,
+};
 
 /// 轮询间隔。
 const POLL_INTERVAL: Duration = Duration::from_secs(2);
@@ -262,7 +266,7 @@ async fn complete_login(client: &reqwest::Client, account: &ScannedAccount) -> R
 // ---------- HTTP 辅助 ----------
 
 /// 账号网关 `Cookie` 头（`ssoSessionId` 两种拼写都带，见客户端 `cookieHeader`）。
-fn cookie_header(account_id: &str, token: &str, sso: Option<&str>) -> String {
+pub(crate) fn cookie_header(account_id: &str, token: &str, sso: Option<&str>) -> String {
     let mut parts = Vec::new();
     if let Some(sso) = sso {
         parts.push(format!("ssoSessionId={sso}"));
@@ -304,7 +308,7 @@ async fn auth_post(client: &reqwest::Client, path: &str, cookie: &str) -> Result
 
 async fn read_unwrapped(resp: reqwest::Response, path: &str) -> Result<Value> {
     let raw = read_raw(resp, path).await?;
-    unwrap_envelope(&raw)
+    unwrap_envelope(&raw).map_err(|m| anyhow::anyhow!("账号网关返回错误: {m}"))
 }
 
 async fn read_raw(resp: reqwest::Response, path: &str) -> Result<Value> {
@@ -321,30 +325,44 @@ async fn read_raw(resp: reqwest::Response, path: &str) -> Result<Value> {
     Ok(value)
 }
 
-/// 按客户端 `unwrapEnvelope` 语义解包：`code` 非 0 抛错，否则取 `data`（无则整体）。
-fn unwrap_envelope(v: &Value) -> Result<Value> {
-    if let Some(code) = v.get("code") {
-        let ok = code.as_i64() == Some(0) || code.as_str() == Some("0");
-        if !ok {
-            bail!(
-                "账号网关返回错误: {}",
-                message_of(v).unwrap_or_else(|| format!("code {code}"))
-            );
-        }
-    }
-    Ok(v.get("data").cloned().unwrap_or_else(|| v.clone()))
-}
+// ---------- 令牌刷新 ----------
 
-/// 取信封里的人话错误（`message`/`msg`/`error`/`desc`）。
-fn message_of(v: &Value) -> Option<String> {
-    for key in ["message", "msg", "error", "desc"] {
-        if let Some(s) = v.get(key).and_then(Value::as_str)
-            && !s.trim().is_empty()
-        {
-            return Some(s.trim().to_string());
-        }
+/// 用登录态 Cookie 重新换取模型 Bearer 令牌（`POST auth/bearer-token`）。
+///
+/// 返回 `(新令牌, exp 秒)`。刷新**不改变登录态本身**，只续期模型 Bearer，
+/// 故无需重新扫码。上游回 `flag=false` / `code≠0` 一律视为登录态失效。
+pub(crate) async fn refresh_model_bearer(
+    client: &reqwest::Client,
+    cred: &Credential,
+) -> Result<(String, i64)> {
+    let cookie = cookie_header(
+        &cred.account_id,
+        &cred.token,
+        cred.sso_session_id.as_deref(),
+    );
+    let payload = auth_post(client, "auth/bearer-token", &cookie).await?;
+
+    let code_ok = payload
+        .get("code")
+        .map(|c| c.as_i64() == Some(0) || c.as_str() == Some("0"))
+        .unwrap_or(true);
+    let flag_ok = payload.get("flag").and_then(Value::as_bool).unwrap_or(true);
+    if !code_ok || !flag_ok {
+        bail!(
+            "刷新模型令牌失败，登录态可能已失效，请重新运行 `ofm-server login astudio`: {}",
+            message_of(&payload).unwrap_or_else(|| "未知错误".to_string())
+        );
     }
-    None
+    let token = payload
+        .get("data")
+        .and_then(|d| d.get("modelBearerToken"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .context("刷新响应缺少 modelBearerToken")?;
+    let exp = credential::model_bearer_exp(&token).context("刷新得到的模型令牌非 HS256 JWT")?;
+    Ok((token, exp))
 }
 
 // ---------- 微信 SSO ----------
@@ -498,22 +516,6 @@ mod tests {
         // 无 sso 时不应出现 sso 键。
         let c2 = cookie_header("acc", "tok", None);
         assert!(!c2.contains("ssoSessionId"));
-    }
-
-    #[test]
-    fn 解包_code_0_取_data() {
-        let v: Value =
-            serde_json::from_str(r#"{"code":0,"flag":true,"data":{"banned":false}}"#).unwrap();
-        assert_eq!(unwrap_envelope(&v).unwrap()["banned"], Value::Bool(false));
-        let v: Value = serde_json::from_str(r#"{"code":"0","data":"x"}"#).unwrap();
-        assert_eq!(unwrap_envelope(&v).unwrap(), Value::String("x".into()));
-    }
-
-    #[test]
-    fn 解包_非零_code_报错() {
-        let v: Value = serde_json::from_str(r#"{"code":80000,"desc":"登录异常"}"#).unwrap();
-        let err = unwrap_envelope(&v).unwrap_err().to_string();
-        assert!(err.contains("登录异常"), "{err}");
     }
 
     #[test]
