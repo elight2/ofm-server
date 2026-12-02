@@ -3,7 +3,7 @@
 > 只记录结论, 不记录分析过程。
 > 每条结论标明来源: `<模块名/包名>` + `@ "<可搜索锚点>"`; 抓包/实测结论写 `来源: 抓包` / `来源: 实测`。
 
-* 文档更新日期: 未知
+* 文档更新日期: 2026-12-02(核对上游版本与文档一致, 未解包)
 * 版本(安装包文件名里): `0.9.39`
 * 解包方式: 解包 JS(`app.asar` 内 `electron/xfyun/account-service.js` 等)
 * 最新版客户端获取方式: 无独立版本接口, 请求 `GET https://loomy.xunfei.cn/api/download?platform=win` 看 302 `Location` 里的版本号; Windows x64 绿色版 zip `https://loomy.xunfei.cn/api/download?platform=win&variant=secondary`(302 到 `https://static-res.xfinfr.com/loomy/win/Loomy-0.9.39-win.zip`)

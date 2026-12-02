@@ -3,7 +3,7 @@
 > 只记录结论, 不记录分析过程。
 > 每条结论标明来源: `<模块名/包名>` + `@ "<可搜索锚点>"`; 抓包/实测结论写 `来源: 抓包` / `来源: 实测`。
 
-* 文档更新日期: 未知
+* 文档更新日期: 2026-12-02(核对上游版本与文档一致, 未解包)
 * 版本(安装包文件名里): `5.11.3.43806934`
 * 解包方式: 解包 JS(`main/` + `@genie/agent-harness`)
 * 最新版客户端获取方式: 版本查询 `GET https://www.workbuddy.cn/v2/update?platform=workbuddy-win32-x64-user` → `version` + `url` + `sha256hash`; 当前 Windows x64 直链 `https://download.codebuddy.cn/workbuddy/saas/win32-x64-user/WorkBuddy-win32-x64-user-5.11.3.43806934-ecace0f7.exe`
