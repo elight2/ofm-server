@@ -185,7 +185,7 @@
 
 - `GET {authBaseUrl}points/balance`(Cookie 鉴权)。来源: 实测
 - 响应 `data`: `{totalAmount,totalBalance,memberTotal/Balance,buyTotal/Balance,activityTotal/Balance,spark...,activityNextExpireTime}`; 对外主数字取 `totalBalance`。来源: 实测
-- 实测(2026-12-02): `totalAmount=1800`, `totalBalance=493`。来源: 实测
+- 实测(2026-12-02): `totalAmount` 随签到递增, 首次测得 `1800`/`totalBalance=493`(签到+100 后 `1900`/`582`)。来源: 实测
 
 ## 签到
 
