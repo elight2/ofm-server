@@ -5,9 +5,8 @@
 
 * 文档更新日期: 未知
 * 版本(安装包文件名里): `1.2.6`
-* 下载URL(Windows x64): `https://sta-volc.xiaohuanxiong.com/office-agent/win/商汤小浣熊-1.2.6-x64.exe`
-* 版本查询接口: `GET https://xiaohuanxiong.com/download/catalog` → `options[id=windows-x64]`(含 `version` + `url` + `checksum`)
 * 解包方式: 解包 JS(主进程 `build/electron/main/` + 渲染层 chunk)
+* 最新版客户端获取方式: 版本查询 `GET https://xiaohuanxiong.com/download/catalog` → `options[id=windows-x64]`(含 `version` + `url` + `checksum`); 当前 Windows x64 直链 `https://sta-volc.xiaohuanxiong.com/office-agent/win/商汤小浣熊-1.2.6-x64.exe`
 
 ## 登录
 

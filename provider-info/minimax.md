@@ -5,9 +5,8 @@
 
 * 文档更新日期: 未知
 * 版本(安装包文件名里): `3.1.19`
-* 下载URL(Windows x64): `https://filecdn.minimax.chat/public/minimax-agent-prod/release/MiniMax%20Code%20Setup%203.1.19-x64.exe`
-* 版本查询接口: `GET https://code.minimax.cn/v1/api/config/web/common_config?filter=agent_config,...` → `data.agent_config.cnX64WindowsDownloadUrl`(文件名里含版本)
 * 解包方式: 读客户端 TS 源码
+* 最新版客户端获取方式: 版本查询 `GET https://code.minimax.cn/v1/api/config/web/common_config?filter=agent_config,...` → `data.agent_config.cnX64WindowsDownloadUrl`(文件名里含版本); 当前 Windows x64 直链 `https://filecdn.minimax.chat/public/minimax-agent-prod/release/MiniMax%20Code%20Setup%203.1.19-x64.exe`
 
 ## 登录
 

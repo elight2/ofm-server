@@ -5,11 +5,9 @@
 
 * 文档更新日期: 2026-12-01(按最新版 Windows 客户端抓包 + 解包复核)
 * 版本(安装包文件名里): `2.3.110868`
-* 下载URL(Windows x64): `https://lf-cdn.trae.com.cn/obj/trae-com-cn/pkg/app/releases/stable/2.3.110868/win32/TRAE_CN-Setup-x64.exe`
-* 版本查询接口: `GET https://api.trae.cn/icube/api/v1/native/version/trae/cn/latest` → `data.manifest.win32.versions[region=cn]`(含 `version` + `url`)
-  最新查询仍返回 `version=3.4.28` / `2.3.110868`, 与下文常量一致(2026-12-01)。
 * 解包方式: `7z x` 解出安装包 PE 节与资源; 协议要点由 payload 内 bundle 的字符串锚点
   (`llm_utils_chat`/`batch_get_detail_param`/`getClientHeaders`) 配合 mitmproxy 抓包确认。
+* 最新版客户端获取方式: 版本查询 `GET https://api.trae.cn/icube/api/v1/native/version/trae/cn/latest` → `data.manifest.win32.versions[region=cn]`(含 `version` + `url`), 最新查询仍返回 `version=3.4.28` / `2.3.110868`, 与下文常量一致(2026-12-01); 当前 Windows x64 直链 `https://lf-cdn.trae.com.cn/obj/trae-com-cn/pkg/app/releases/stable/2.3.110868/win32/TRAE_CN-Setup-x64.exe`
 * 版本常量(两个 version-code 易变): `app_version` = `ide_version`(请求头) = `3.4.28`;
   登录/刷新 body 的 `IDEVersion` 也传 `3.4.28`; `buildVersion` = `2.3.110868`。
   两个 version-code = `20261124`(见「对话」)。来源: 抓包(最新版 Windows 客户端) + 版本查询接口

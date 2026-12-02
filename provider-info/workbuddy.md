@@ -5,9 +5,8 @@
 
 * 文档更新日期: 未知
 * 版本(安装包文件名里): `5.11.3.43806934`
-* 下载URL(Windows x64): `https://download.codebuddy.cn/workbuddy/saas/win32-x64-user/WorkBuddy-win32-x64-user-5.11.3.43806934-ecace0f7.exe`
-* 版本查询接口: `GET https://www.workbuddy.cn/v2/update?platform=workbuddy-win32-x64-user` → `version` + `url` + `sha256hash`
 * 解包方式: 解包 JS(`main/` + `@genie/agent-harness`)
+* 最新版客户端获取方式: 版本查询 `GET https://www.workbuddy.cn/v2/update?platform=workbuddy-win32-x64-user` → `version` + `url` + `sha256hash`; 当前 Windows x64 直链 `https://download.codebuddy.cn/workbuddy/saas/win32-x64-user/WorkBuddy-win32-x64-user-5.11.3.43806934-ecace0f7.exe`
 
 ## 登录
 

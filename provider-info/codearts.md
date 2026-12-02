@@ -5,9 +5,8 @@
 
 * 文档更新日期: 2026-12-02
 * 版本(安装包文件名里): `26.11.302`(Windows x64)
-* 下载URL(Windows x64): `https://codearts-agent-obs-cdn.huaweicloud.com/codearts/ai/latest/codearts-agent-x64-26.11.302-26fdeea.exe`
-* 版本查询: 无独立接口, 需抓下载页 `https://codearts.huaweicloud.com/download.html` 解析 `latest/` 文件名里的版本号
 * 解包方式: 解包读打包 JS + 明文 curl 实测(本机 x86_64, 安装包 arm64, **从未运行官方客户端, 无抓包**)
+* 最新版客户端获取方式: 无独立版本接口, 抓下载页 `https://codearts.huaweicloud.com/download.html` 解析 `latest/` 文件名里的版本号; 当前 Windows x64 直链 `https://codearts-agent-obs-cdn.huaweicloud.com/codearts/ai/latest/codearts-agent-x64-26.11.302-26fdeea.exe`
 
 ## 打包版本对照
 

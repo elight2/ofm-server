@@ -5,9 +5,8 @@
 
 * 文档更新日期: 未知
 * 版本(安装包文件名里): `0.9.39`
-* 下载URL(Windows x64 绿色版 zip): `https://loomy.xunfei.cn/api/download?platform=win&variant=secondary` → 302 到 `https://static-res.xfinfr.com/loomy/win/Loomy-0.9.39-win.zip`
-* 版本查询接口: 无独立接口, 需请求 `GET https://loomy.xunfei.cn/api/download?platform=win` 看 302 `Location` 里的版本号
 * 解包方式: 解包 JS(`app.asar` 内 `electron/xfyun/account-service.js` 等)
+* 最新版客户端获取方式: 无独立版本接口, 请求 `GET https://loomy.xunfei.cn/api/download?platform=win` 看 302 `Location` 里的版本号; Windows x64 绿色版 zip `https://loomy.xunfei.cn/api/download?platform=win&variant=secondary`(302 到 `https://static-res.xfinfr.com/loomy/win/Loomy-0.9.39-win.zip`)
 
 ## 登录
 
