@@ -3,7 +3,7 @@
 > 只记录结论, 不记录分析过程。
 > 每条结论标明来源: `<模块名/包名>` + `@ "<可搜索锚点>"`; 抓包/实测结论写 `来源: 抓包` / `来源: 实测`。
 
-* 文档更新日期: 未知
+* 文档更新日期: 2026-12-02(核对上游版本与文档一致, 未解包)
 * 版本(安装包文件名里): `3.1.19`
 * 解包方式: 读客户端 TS 源码
 * 最新版客户端获取方式: 版本查询 `GET https://code.minimax.cn/v1/api/config/web/common_config?filter=agent_config,...` → `data.agent_config.cnX64WindowsDownloadUrl`(文件名里含版本); 当前 Windows x64 直链 `https://filecdn.minimax.chat/public/minimax-agent-prod/release/MiniMax%20Code%20Setup%203.1.19-x64.exe`
