@@ -3,11 +3,25 @@
 > 只记录结论, 不记录分析过程。
 > 每条结论标明来源: `<模块名/包名>` + `@ "<可搜索锚点>"`; 抓包/实测结论写 `来源: 抓包` / `来源: 实测`。
 
-* 文档更新日期: 未知
-* 版本(安装包文件名里): `26.11.302`
+* 文档更新日期: 2026-12-02
+* 版本(安装包文件名里): `26.11.302`(Windows x64)
 * 下载URL(Windows x64): `https://codearts-agent-obs-cdn.huaweicloud.com/codearts/ai/latest/codearts-agent-x64-26.11.302-26fdeea.exe`
 * 版本查询: 无独立接口, 需抓下载页 `https://codearts.huaweicloud.com/download.html` 解析 `latest/` 文件名里的版本号
 * 解包方式: 解包读打包 JS + 明文 curl 实测(本机 x86_64, 安装包 arm64, **从未运行官方客户端, 无抓包**)
+
+## 打包版本对照
+
+同一发布批次里 **Windows 与 Linux 打包的扩展/内核版本不同**, 引用常量时要认清来源:
+
+| 客户端 | 扩展 `package.json` `version` | 内核客户端版本常量 | `x-ot-client-version` |
+|---|---|---|---|
+| Windows x64 `26.11.302` | `26.11.300` | `126.11.3-20261124194420` | `126.11.3-20261124194420` |
+| Linux x64 `26.11.200` | `26.11.200` | `126.11.2-20261117200150` | `126.11.2-20261117200150` |
+
+* `plugin-version` = 扩展 `package.json` 的 `version`（官方 kernel 的 `Md.plugin_version`）。
+* `x-ot-client-version` = 内核打包时的客户端版本常量（官方 kernel 的 `_a`/`Ga`）,
+  官方在 **CLI 模式**下固定用它, 不取全局配置里的 `clientVersion`。
+* ⚠️ 这两个常量**随客户端版本递增**, 换版本后须重新解包核对。
 
 ## 登录
 
@@ -56,10 +70,17 @@
   `X-Security-Token: <security_token>` + `X-Sdk-Content-Sha256: UNSIGNED-PAYLOAD`(**固定值, 不是空体 SHA256**)。
 * `SignedHeaders` 须含 `content-type`/`agent-type`/`x-language`/`x-security-token`/`x-sdk-content-sha256`/`host`/`x-sdk-date`。
 * 响应: `{count, builtinModels:[{model_id, model_name, enable, credit:[{ratio, ratio_display}],
-  supports_images, max_tokens, context_window, ...}]}`。实测 12 个模型, **倍率取 `credit[0].ratio`**(如 `GLM-5.2` → x0.05)。
+  supports_images, max_tokens, context_window, ...}]}`。**倍率取 `credit[0].ratio`**(如 `GLM-5.2` → x0.05)。
+* ⚠️ **模型数随账号/时间变化, 勿写死**: 文档曾记 12 个, 2026-12-02 实测为 **9 个**:
+  `GLM-5.2`、`openpangu-2.1-pro`、`glm-5.3`、`glm-5.3-flash`、`glm-5.2-sft-harmony`、
+  `deepseek-v4.1-flash-1017`、`kimi-k3`、`kimi-k3.1-pro`、`speed`。
 * 被排除的来源(不要再试): xCenter/agent-center(商业版硬编码禁用)、extension PromptCenter(`x-auth-token` 空串不可复刻)、
   benefit 网关(业务恒回 `4000 invalid channel`)、内网 `snapengine-apig.cn-north-7`(公网 DNS 不解析)。
-* 多模态白名单: 模型必须命中 `hw()` 白名单才接受图片输入(CLI 默认 `Qwen3.6-27B-VL`、`Qwen3.5-397B-A17B-VL`)。
+* 图片输入的判定: 上游按目录里的 `supports_images` 字段决定, **不是**官方客户端那份静态白名单。
+  官方 CLI 的白名单常量 `hw()` 默认是 `Qwen3.6-27B-VL`、`Qwen3.5-397B-A17B-VL`(非 CLI 模式还多一个
+  `Qwen3-VL-235B`), 但这两个模型**当前目录里并不存在**; 2026-12-02 实测真正支持图片的是
+  `glm-5.3-flash`、`deepseek-v4.1-flash-1017`、`kimi-k3`、`kimi-k3.1-pro` 四个(均标 `supports_images=true`)。
+  不支持图片的模型(如 `GLM-5.2`)会回 `InferHub.001001020.406`。
 
 ## 对话
 
@@ -73,7 +94,7 @@
   * `X-Security-token` = `security_token`(参与签名)
   * `X-Language` = `zh`/`en`
   * `model-id`/`model-name` = 模型 id/名称
-  * `x-ot-client-type`/`x-ot-client-version`/`x-ot-function` = CLI 固定 `CLI`/`126.11.1-20261110192452`/`agent-tui`(易变: 版本常量)
+  * `x-ot-client-type`/`x-ot-client-version`/`x-ot-function` = CLI 固定 `CLI`/`126.11.3-20261124194420`/`agent-tui`(易变: 版本常量, 见 §打包版本对照)
   * `x-ot-trace-id`/`x-ot-span-id`/`x-snap-traceid`/`x-ot-session-id`/`user-session-id`/`user-msg-id`/`created-time` 缺失则随机 UUID 或空串
   * `Content-Type: application/json`
 * 签名器补 `Host`、`X-Sdk-Date`、`X-Sdk-Content-Sha256`、`Authorization`。
@@ -88,8 +109,10 @@
 * `stream`: 恒 `true`, 非流式本地聚合。`stream_options.include_usage` 由 provider 配置决定, 不是 CC 字段透传。
 * 必须忽略(不转发): `response_format`/`logprobs`/`top_logprobs`/`n>1`(上游无处理);
   `stop`/`seed`/`user`(客户端会透传, 本实现不转发); 音频/视频输入无。
-* 图片输入有, 但**仅限多模态白名单模型**, 否则报「未获取到可用的多模态模型」。
-* `prompt_cache_*`: 无。上游以 `usage.prompt_tokens_details.cached_tokens` 返回缓存命中, 请求侧用 `prompt_cache_key` 归组。
+* 图片输入有, 但**仅限目录里 `supports_images=true` 的模型**, 否则上游回 `InferHub.001001020.406`(见 §模型列表)。
+* `prompt_cache_*`: 官方 kernel 请求体**不带** `prompt_cache_key`(它是 ai-sdk 的 `setCacheKey` 选项, 默认 false),
+  上游也会**自动**做内容前缀缓存(实测 `glm-5.3` 直连上游即有 ~2816 cached tokens)。
+  故 `prompt_cache_key` 是**可选**字段: 带上了不会错, 同一 key 配不同内容也不会错误命中。
 * 思考强度不转发: 官方档位由服务端 `POST /v1/model/thinking-variants` 按模型下发, 用户选择原样写进 `reasoning_effort`。
   本实现不发送该字段, 保持上游默认。
 * 响应是标准 CC SSE, `data: [DONE]` 结束。
@@ -103,7 +126,9 @@
   `noCache prompt tokens = prompt_tokens - cached_tokens`。
 * ⚠️ **前缀缓存有最小长度**: 实测 2512 token 前缀命中 0; 2812 → 命中 2432; 3012 → 命中 2944。即可缓存前缀约需 **≥2560 token**。
   同请求连发 10 次约 1~2 次 `cached_tokens: 0`(上游抖动)。
-  本实现按**对话前缀**派生 `prompt_cache_key`(`ofm-<sha256>`, 取首条 system + 首条 user 内容与模型名哈希)。
+  ⚠️ **不是所有模型都有前缀缓存**: `GLM-5.2` 多次实测(含直连上游)恒为 `cached_tokens=0`, 而 `glm-5.3` 可命中。
+  本实现仍按**对话前缀**派生 `prompt_cache_key`(`ofm-<sha256>`, 取首条 system + 首条 user 内容与模型名哈希),
+  便于把同一会话的请求归到同一组; 命中与否最终由上游决定。
 
 ### 排队
 
@@ -118,7 +143,7 @@
 
 * ⚠️ 该头是**网关路由开关**, 不是「声明福利模型」: 带上它连普通模型 `GLM-5.2` 也 `404 APIG.0101.404`。
 * 官方正确做法是先 `GET /api/v1/gateway/config` 判定是否福利模型, 命中才换 chat 基址。
-* 本账号 `gateway/config` 的 `result` 为 `null`(无福利模型), 故**永远不加该头、也不换 endpoint**, 12 个模型全走 `snap-access` 网关。
+* 本账号 `gateway/config` 的 `result` 为 `null`(无福利模型), 故**永远不加该头、也不换 endpoint**, 全部模型都走 `snap-access` 网关。
 
 ## 令牌刷新
 
