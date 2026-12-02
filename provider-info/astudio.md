@@ -30,13 +30,118 @@
 * 服务端路由前缀集中: 登录/会话在 `/api/astron-auth/*`, 本机会话在 `/api/auth/*`;
     模型网关 `maasBaseUrl = ${astronCodeApiUrl}/model-gateway/v1`(`chat/completions` / `responses` 两种协议)。
     来源: `index.mjs` @ `"/api/astron-auth/init-app"`、@ `"maasBaseUrl"`、@ `"record.protocol === \"chat_completions\""`
-* 登录方式(待分析确认): 微信扫码(`/api/astron-auth/qr-code`+`qr-poll`)、短信(`/api/astron-auth/send-sms-code`+`login/sms`)、
-    密码(`/api/astron-auth/login/password`)。whoami: `GET /v1/user-auth-credential/whoami`。
-    来源: `index.mjs` @ `"/api/astron-auth/qr-code"`、@ `"whoami"`
+* 登录/认证域 = `authBaseUrl` = `https://agent.xfyun.cn/xingchen-studio/`(预发 `pre-agent.xfyun.cn/…`, 开发 `dev-agent.xfyun.cn/…`)。
+    登录/鉴权/积分/会员/资料接口与 `auth/bearer-token` 都挂在这个域名下; 见「登录」。
+    来源: `index.mjs` @ `"authBaseUrl: \"https://agent.xfyun.cn/xingchen-studio/\""`、@ `function resolveAstronRuntimeProfile`
 
 <!-- 以下各段按 template 逐段补全 -->
 
 ## 登录
+
+### 概览
+
+- 三种登录, **全部走 cookie 会话**(最终都变成一组 cookie), 无 OAuth/PKCE(与 trae/codearts/minimax 不同)。
+- 微信扫码(SSO `sso.xfyun.cn`) / 短信验证码 / 账号密码。扫码流程**不经过极验**; 短信与密码登录**都要过极验 geetest**。
+- ⚠️ **可自动化性(关键)**: 短信/密码的极验是**前端解滑块**才能拿到 `geetest_validate`/`geetest_seccode`
+  (`https://static.geetest.com/static/tools/gt.js` 的 `initGeetest`, `product: "bind"`, `verify()`→`getValidate()`), 命令行难复刻;
+  **微信扫码登录不需要极验**, 最适合命令行/无头实现(**推荐**)。
+  来源: `client/assets/main-DDDe2S0e.js` @ `https://static.geetest.com/static/tools/gt.js`、@ `window.initGeetest?.({...https:!0,offline:!t.success,product:\`bind\`...})`
+- 登录成功后凭证 = `account_id` + `token` + (`ssoSessionId`) cookie; **模型调用令牌是另一把 JWT**(`modelBearerToken`,
+  由 `POST auth/bearer-token` 换来), 不是登录 cookie。
+- ⚠️ 客户端**自己起本地回环服务**(`apps/server`), 前端再调本地 `/api/astron-auth/*`; 这些本地端点只是把请求转发到上游。
+  我方实现**直接打上游域名**, 不需要复刻本地回环层。
+
+### 公共请求头(所有上游请求)
+
+- 版本头: `clientType` = `21`(Windows)/`22`(macOS), `studioVersion` = `3.7.1`(纯数字版号, 去后缀)。
+  来源: `index.mjs` @ `function resolveAstronStudioClientType`(`win32→"21"`,`darwin→"22"`)、@ `setAstronStudioClientIdentityHeaders`(`headers.set("clientType"…)`,`headers.set("studioVersion"…)`)
+- 另一条: `clientVersion: 3.7.1`, 仅当目标域名属于 `xfyun.cn`/`xf-yun.com`/`iflytek.com`/`iflysec.com` 时注入。
+  来源: `outbox-Bu_hCcWg.mjs` @ `function withClientVersionHeaders`、@ `isClientVersionDestination`
+- 未带 cookie 时: 响应无 `{code,data}` 也会被当成功(如 `whoami` 回 HTTP 200), 判定登录态一律看 cookie 是否换来 `modelBearerToken`。
+
+### 极验 geetest 风控(短信 / 密码登录前置)
+
+- 配置端点: `GET {authBase}chat/gee-captcha`(免登录)。响应 `{flag:true,code:0,data:{gt,challenge,success,new_captcha}}`。
+  来源: `index.mjs` @ `getGeetestConfig` @ `requestAuth("chat/gee-captcha"…)`; 实测确认响应形状(2026-12-02)。
+- 极验是**前端滑块**: 动态加载 `https://static.geetest.com/static/tools/gt.js`, `initGeetest({gt,challenge,offline:!success,product:"bind"})`,
+  过滑块后 `verify()` → `getValidate()` 得到 `geetest_challenge`/`geetest_validate`/`geetest_seccode`。`success=1` 表示免验证(可直接 verify)。
+  来源: `client/assets/main-DDDe2S0e.js` @ `window.initGeetest?.({...https:!0,offline:!t.success,product:\`bind\`...})`、@ `e.getValidate()`
+- ⚠️ `geetest_seccode` 提交前要做 **base64**: `Buffer.from(geetestSeccode).toString("base64")`。
+  来源: `index.mjs` @ `function captchaFormData`(`formData.append("geetest_seccode", Buffer.from(captcha.geetestSeccode, "utf8").toString("base64"))`)
+- ⚠️ 因此短信/密码登录**难在命令行自动化**(需解极验滑块); 微信扫码不经过极验。
+
+### 短信登录(需极验滑块, 命令行难自动化)
+
+- 发码: `POST {authBase}login/mobile/send-verify-code`, `multipart/form-data`:
+  `mobile` + `countryCode=86` + 极验三件套(`geetest_challenge`/`geetest_validate`/`geetest_seccode`)。
+  来源: `index.mjs` @ `sendSmsCode` @ `requestAuth("login/mobile/send-verify-code"…)`
+- 登入: `POST {authBase}login/phone-quick-login`, `multipart/form-data`: `mobile` + `verifyCode` + `countryCode=86`(**不带极验**)。
+  来源: `index.mjs` @ `loginWithSms` @ `requestAuth("login/phone-quick-login"…)`
+- 响应(`{flag,code,data}` 会被 `unwrapEnvelope` 拆到 `data`)关键字段: `account_id` / `token`(或 `ssoSessionId`) /
+  `uid`(可缺) / `mobile|phoneNum|phone` / `isNew` / `username|nickname` / `avatar`。
+  来源: `index.mjs` @ `function completeLogin`(`token = login.token ?? login.ssoSessionId`,`!login.account_id || !token` 即失败)
+- 手机号校验: 中国大陆 `^1[3-9]\d{9}$`; 验证码 `^\d{6}$`。来源: `MAINLAND_MOBILE_PATTERN`、`SMS_CODE_PATTERN`
+
+### 密码登录(同样需极验)
+
+- 端点: `POST {authBase}login/check-account`, `multipart/form-data`:
+  `accountName` + `accountPwd` + 极验三件套(`geetest_challenge`/`geetest_validate`/`geetest_seccode`, seccode 需 base64)。
+  来源: `index.mjs` @ `loginWithPassword` @ `requestAuth("login/check-account"…)`
+- 响应与后续 `completeLogin` 流程同短信。密码账号名非纯数字(纯数字视为手机号, 不用作 nickname)。
+
+### 微信扫码登录(无需极验, **推荐命令行实现**)
+
+- 全部走 SSO 域 `https://sso.xfyun.cn/`(预发 `https://ssodev.xfyun.cn/`), 带 `X-Requested-With: XMLHttpRequest`。
+  来源: `index.mjs` @ `const ASTRON_WECHAT_SSO_BASE_URL`、@ `function requestAstronWechatJson`
+- 生码: `GET {sso}SSOService/wx/scanlogin/qrcode?fd=<8位>`; `fd` = 8 个取自 `ABCDEFGHJKMNPQRSTWXYZabcdefhijkmnprstwxyz2345678` 的字符。
+  响应 `data` = 二维码图片 URL(必须是 `https://mp.weixin.qq.com/…`); 返回 `{fd, imageUrl, expiresInMs: 60000}`, 二维码 **60s** 过期。
+  来源: `index.mjs` @ `createAstronWechatQrCode`、@ `ASTRON_WECHAT_FD_PATTERN`、@ `ASTRON_WECHAT_QR_EXPIRES_MS`
+- 轮询: `GET {sso}SSOService/wx/scanlogin/uids?fd=<fd>`。`code:-1` → `pending`(未扫码);`code:0` 的 `data`:
+  `headimgurl`(头像) + `infoList[]`(每项 `uid`/`ssoSessionId`/`username`/`ssoUrl`)。
+  0 个账号 → `unbound`; 1 个 → 直接登录; >1 个 → `select-account`(带 `[{accountId,username}]`, 需选后重投 `accountId`)。
+  来源: `index.mjs` @ `pollAstronWechatLogin`、@ `function parseAstronWechatScanData`(`status: pending/unbound/select-account/authenticated`)
+- 扫码后直接拿 `account_id(uid)+ssoSessionId` 当 cookie 走 `completeLogin`(无需先换 token)。
+- 绑定(可选): `POST {sso}SSOService/wx/scanlogin/bind`,`x-www-form-urlencoded`: `fd`/`accountId`/`ssoSessionId`/`isNew`。
+  来源: `index.mjs` @ `function bindAstronWechatSession`
+
+### 登录后置流程(completeLogin, 三法共用)
+
+1. 组装基础 session: `{accountId, uid, token, ssoSessionId?, isNew?}`。
+2. `uid` 或手机号缺失 → `GET {authBase}userInfo`(带 cookie)取 `data.userInfo.uid` / `.mobile`(仅补缺, 不报错)。
+   来源: `index.mjs` @ `const ASTRON_USER_INFO_PATH$1 = "/xingchen-studio/userInfo"`
+3. **换模型 JWT**: `POST {authBase}auth/bearer-token`(带 cookie) → `data.modelBearerToken`。
+   该串必须是 **HS256 JWT**(3 段 base64url, payload 含 `uid`/`iat`/`exp`), 否则判失败。
+   来源: `index.mjs` @ `fetchModelBearerToken`、@ `function isAstronModelBearerJwt`
+4. 迁移(可忽略): `POST {astronCodeApiUrl}/billing-migration/api/migration/start`, 头 `Authorization: Bearer <modelBearerToken>`+`Idempotency-Key: <uuid>`,
+   body `{user_id: uid}`; 幂等、尽力而为 5 次。
+   来源: `index.mjs` @ `migrateModelCredential`
+5. 初始化租户应用: `POST {authBase}tenant-app/v2/init-app`(带 cookie) → `data.banned`(封禁标记)。
+   来源: `index.mjs` @ `initializeTenantApp`
+6. 持久化: 写 `astron-session.json` + 把 `modelBearerToken`/`uid` 投到 `~/.<acode>/config.toml` 的 `[model_providers.astron-spark]` 段
+   (`experimental_bearer_token`/`uid`)。我方实现只需落盘 session 与 modelBearerToken。
+   来源: `index.mjs` @ `persistAstronAuthState`、@ `updateAcodeToken`、@ `TOKEN_KEY = "experimental_bearer_token"`
+
+### Cookie 形状(模型/账号接口都用)
+
+- `Cookie: ssoSessionId=<sso>; sso_sessionid=<sso>; account_id=<accountId>; token=<token>`(sso 两写法都发, 有 ssoSessionId 才带)。
+  来源: `index.mjs` @ `function cookieHeader`、@ `function buildAstronCookieHeader$1`
+- 登入响应的 `token` 即 cookie 里的 `token`; 微信登录另带 `ssoSessionId`。
+
+### 响应信封
+
+- 普通接口统一 `{flag, code, desc, count, data, traceId}`; `code===0 && flag===true` 才算成功, 失败文案取 `desc`/`message`/`msg`/`error`。
+  来源: `index.mjs` @ `function unwrapEnvelope`、@ `function messageFrom`
+- 会话失效判定: HTTP `401/403` 或 `code∈{1002,1005}`。来源: `isAstronSessionInvalidError`
+
+### 本地回环端点(复刻参考, 我方不实现)
+
+- `GET /api/astron-auth/geetest-config` → geetest 配置; `POST /api/astron-auth/send-sms-code` body `{mobile, captcha:{geetestChallenge,geetestValidate,geetestSeccode}}`;
+  `POST /api/astron-auth/login/sms` body `{mobile, verifyCode, wechatBindFd?}`; `POST /api/astron-auth/login/password` body `{accountName, accountPwd, captcha}`;
+  `POST /api/astron-auth/qr-code` → `{fd,imageUrl,expiresInMs}`; `POST /api/astron-auth/qr-poll` body `{fd, selectedAccountId?}`。
+  来源: `index.mjs` @ `astronAuthEffectRouteLayer` @ `"/api/astron-auth/send-sms-code"`、`"/api/astron-auth/login/sms"` 等
+- `GET /api/astron-auth/session?mode=local` → `{session}`; login 成功回 `{session: publicAstronSession}`。
+  `publicAstronSession` 字段: `accountId/uid/nickname/avatar/mobile/avatarColor/loginMethod/loggedInAt/ssoSessionId?/accessState/banned/wechatBindingPending?`。
+  来源: `index.mjs` @ `function publicAstronSession`
 
 ## 模型列表
 
