@@ -16,6 +16,7 @@
 use reqwest::{Client, RequestBuilder};
 use serde_json::Value;
 
+use super::AUTH_BASE;
 use super::STUDIO_VERSION;
 
 /// 模型网关基址（对话 + 模型目录）。
@@ -92,6 +93,54 @@ pub(crate) fn message_of(v: &Value) -> Option<String> {
         }
     }
     None
+}
+
+/// 账号网关 `GET`（带 Cookie，返回**已解包**的 `data`）。
+///
+/// `path` 相对 [`super::AUTH_BASE`]（如 `"points/balance"`）。失败时返回可读文案。
+pub(crate) async fn account_get(
+    client: &Client,
+    path: &str,
+    cookie: &str,
+) -> Result<Value, String> {
+    let url = format!("{AUTH_BASE}{path}");
+    let rb = identity(client.get(&url).header("Cookie", cookie));
+    let resp = rb.send().await.map_err(|e| format!("请求失败: {e}"))?;
+    let status = resp.status();
+    let text = resp.text().await.unwrap_or_default();
+    let v: Value =
+        serde_json::from_str(&text).map_err(|e| format!("响应非 JSON(HTTP {status}): {e}"))?;
+    if !status.is_success() {
+        return Err(message_of(&v).unwrap_or_else(|| format!("HTTP {status}")));
+    }
+    unwrap_envelope(&v)
+}
+
+/// 账号网关 `POST`（带 Cookie + JSON body，返回**已解包**的 `data`）。
+pub(crate) async fn account_post(
+    client: &Client,
+    path: &str,
+    cookie: &str,
+    body: &Value,
+) -> Result<Value, String> {
+    let url = format!("{AUTH_BASE}{path}");
+    let payload = serde_json::to_vec(body).map_err(|e| format!("序列化 body 失败: {e}"))?;
+    let rb = identity(
+        client
+            .post(&url)
+            .header("Cookie", cookie)
+            .header("Content-Type", "application/json")
+            .body(payload),
+    );
+    let resp = rb.send().await.map_err(|e| format!("请求失败: {e}"))?;
+    let status = resp.status();
+    let text = resp.text().await.unwrap_or_default();
+    let v: Value =
+        serde_json::from_str(&text).map_err(|e| format!("响应非 JSON(HTTP {status}): {e}"))?;
+    if !status.is_success() {
+        return Err(message_of(&v).unwrap_or_else(|| format!("HTTP {status}")));
+    }
+    unwrap_envelope(&v)
 }
 
 #[cfg(test)]

@@ -189,8 +189,13 @@
 
 ## 签到
 
-- **无每日签到接口**; 客户端只有兑换码 `POST {authBaseUrl}redeem-codes/redeem` body `{code}` 与 `POST {authBaseUrl}client/configs/query`。来源: `index.mjs` @ `redeemAstronCode`、@ `getAstronSparkPointsConfig`
-- 故 `claim` 恒报"签到活动未开启", 不发请求。来源: 实测
+- 签到 = **限时每日福利**(`DAILY_REWARD_DIALOG`), 无独立「领取」接口; 每日积分在服务端登录后发放, 前端点「领取」只是确认(`complete`)时才真正入账。来源: 实测
+- `GET {authBaseUrl}client-popups/pending`(Cookie) → `data` 为弹窗数组; 每日福利项 `componentType=="DAILY_REWARD_DIALOG"`、`popupCode=="DAILY_LOGIN_REWARD_V1"`、`instanceKey` 为当天日期(如 `20261202`)、`payload:{title,content,confirmText}`。来源: 实测
+- `POST {authBaseUrl}client-popups/complete` body `{popupId, instanceKey}` → `code:0`; 调用后当天积分入账(实测余额 482→582)、`pending` 返回空数组。来源: 实测
+- 同一 `instanceKey` 重复 complete 幂等(不再加钱), 次日换新 `instanceKey`。来源: 实测
+- 每日积分数由计划决定: `GET {authBaseUrl}membership/me` 取 `planCode`, `GET {authBaseUrl}membership/plan-config` 取 `plans[].dailyLoginPoints`(如 TRIAL=100/BASIC=200/PRO·ENJOY=400); `dailyLoginEnabled` 开关每日福利。来源: 实测
+- 故 `claim` 流程: `pending` 找每日福利项 → 无则跳过(今日已签) → 有则 `complete` 确认入账 → 回读 `points/balance` 对账。来源: 实测
+- 另有兑换码 `POST {authBaseUrl}redeem-codes/redeem` body `{code}`(非签到)。来源: `index.mjs` @ `redeemAstronCode`
 
 ## 异常响应
 

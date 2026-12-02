@@ -2,7 +2,7 @@
 //!
 //! 已实现：**微信扫码登录**（`auth`，终端二维码）、模型目录（`catalog`）、
 //! 对话（`chat` + `stream`，OpenAI **Responses API**）、令牌刷新（`auth::refresh_model_bearer`）、
-//! 余额（`balance`）。签到无每日接口，`claim` 恒报「未开启」。
+//! 余额（`balance`）、签到（`claim`，限时每日福利）。
 //!
 //! 协议实况见 `provider-info/astudio.md`。
 //!
@@ -225,9 +225,13 @@ impl Provider for AstudioProvider {
         Ok(Some(b.main()))
     }
 
-    /// 签到：上游无每日签到接口，恒报「未开启」。
+    /// 签到 = 限时每日福利：拉待领取弹窗 → complete 确认（服务端入账）→ 回读余额。
     async fn claim(&self) -> Result<ClaimReport, ProviderError> {
-        Ok(claim::claim())
+        let cred = self.credential()?;
+        let cookie = self.cookie(&cred);
+        claim::claim(&self.client, &cookie)
+            .await
+            .map_err(ProviderError::Protocol)
     }
 }
 
