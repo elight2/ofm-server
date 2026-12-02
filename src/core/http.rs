@@ -8,6 +8,27 @@ use std::time::Duration;
 
 use crate::core::text::truncate_chars;
 
+/// 把错误连同 `source` 链拼成一行。
+///
+/// `reqwest::Error` 的 `Display` 只给抽象概括（读响应体失败一律是
+/// `error decoding response body`），真正原因（超时 / 连接被对端关闭 /
+/// 分块编码损坏）只在 `source` 链里。下游按错误文本判断是否重试
+/// （pi 的 `RETRYABLE_PROVIDER_ERROR_PATTERN` 认 `timeout`、`connection closed`
+/// 等词），故必须把链带上，否则这类可重试的瞬时故障会被当成永久错误。
+pub fn error_chain(e: &(dyn std::error::Error + 'static)) -> String {
+    let mut out = e.to_string();
+    let mut src = e.source();
+    while let Some(s) = src {
+        let t = s.to_string();
+        if !t.is_empty() && !out.contains(&t) {
+            out.push_str(": ");
+            out.push_str(&t);
+        }
+        src = s.source();
+    }
+    out
+}
+
 /// 客户端构造参数。未设的项即「不施加该限制」。
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Spec {
@@ -100,6 +121,36 @@ mod tests {
         assert_eq!(s.user_agent, Some("x"));
         assert!(s.timeout.is_none() && s.connect_timeout.is_none());
         assert!(!s.no_proxy);
+    }
+
+    #[test]
+    fn error_chain_拼接_source链() {
+        #[derive(Debug)]
+        struct Inner;
+        impl std::fmt::Display for Inner {
+            fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("operation timed out")
+            }
+        }
+        impl std::error::Error for Inner {}
+
+        #[derive(Debug)]
+        struct Outer(Inner);
+        impl std::fmt::Display for Outer {
+            fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("error decoding response body")
+            }
+        }
+        impl std::error::Error for Outer {
+            fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+                Some(&self.0)
+            }
+        }
+
+        assert_eq!(
+            error_chain(&Outer(Inner)),
+            "error decoding response body: operation timed out"
+        );
     }
 
     #[test]

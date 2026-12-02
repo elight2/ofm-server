@@ -31,7 +31,10 @@ pub const ID: &str = "workbuddy";
 
 pub struct WorkBuddyProvider {
     root: PathBuf,
+    /// 一次性请求客户端（登录 / 续期 / 目录 / 签到 / 余额）。
     client: reqwest::Client,
+    /// 对话客户端（只设读超时，不设总超时）。
+    chat_client: reqwest::Client,
     /// 续期必须串行，避免并发刷新导致 refresh_token 轮换冲突。
     refresh_lock: Arc<Mutex<()>>,
 }
@@ -41,6 +44,7 @@ impl WorkBuddyProvider {
         Ok(Self {
             root,
             client: api::client()?,
+            chat_client: api::chat_client()?,
             refresh_lock: Arc::new(Mutex::new(())),
         })
     }
@@ -135,7 +139,7 @@ impl Provider for WorkBuddyProvider {
 
         let payload = serde_json::to_vec(&body)
             .map_err(|e| ProviderError::Other(format!("序列化请求体失败: {e}")))?;
-        let mut http = self.client.post(&url).body(payload);
+        let mut http = self.chat_client.post(&url).body(payload);
         for (k, v) in self.chat_headers(&cred) {
             http = http.header(k, v);
         }

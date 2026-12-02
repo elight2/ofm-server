@@ -37,8 +37,10 @@ pub const ID: &str = "minimax";
 
 pub struct MinimaxProvider {
     root: PathBuf,
-    /// 对话客户端（UA `MiniMaxAgent`）。
+    /// 一次性请求客户端（OAuth / 签到 / 余额）。
     client: reqwest::Client,
+    /// 对话客户端（UA `MiniMaxAgent`，只设读超时，不设总超时）。
+    chat_client: reqwest::Client,
     /// 模型目录客户端（桌面浏览器 UA）。
     models_client: reqwest::Client,
     /// 续期串行，避免并发刷新导致 refresh_token 轮换冲突。
@@ -50,6 +52,7 @@ impl MinimaxProvider {
         Ok(Self {
             root,
             client: api::client()?,
+            chat_client: api::chat_client()?,
             models_client: api::models_client()?,
             refresh_lock: Arc::new(Mutex::new(())),
         })
@@ -118,7 +121,7 @@ impl MinimaxProvider {
     ) -> Result<reqwest::Response, ProviderError> {
         let url = format!("{}{}", api::AGENT_HOST, chat::PATH);
         Ok(self
-            .client
+            .chat_client
             .post(&url)
             // 双认证头：`x-api-key` 与 `authorization` 同值（§3.1 抓包 26/26）。
             .header("x-api-key", token)

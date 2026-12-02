@@ -103,7 +103,10 @@ where
                     this.finished = true;
                     return Poll::Ready(Some(Event::Error(UpstreamError {
                         code: None,
-                        message: format!("读取上游流失败: {e}"),
+                        // 带上 `source` 链：reqwest 的 Display 对读响应体失败只给
+                        // `error decoding response body`，真实原因（超时/对端断连）
+                        // 在链里，而下游按文本判断可否重试。
+                        message: format!("读取上游流失败: {}", crate::core::http::error_chain(&e)),
                         kind: ErrorKind::Api,
                     })));
                 }

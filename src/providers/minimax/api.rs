@@ -74,9 +74,22 @@ pub const UA: &str = "MiniMaxCode";
 /// 对话接口用 `MiniMaxAgent`。
 pub const MODELS_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) MiniMax/3.1.16 Chrome/148.0.7778.280 Electron/42.11.16 Safari/537.36";
 
-/// 构建 HTTP 客户端。
+/// 构建 HTTP 客户端（OAuth / 签到 / 余额等一次性请求）。
 pub fn client() -> Result<reqwest::Client, reqwest::Error> {
     crate::core::http::client(crate::core::http::Spec::ua(UA).timeout(60))
+}
+
+/// 对话客户端：**不能设总超时**。
+///
+/// SSE 是可以持续数分钟的长连接，压缩或长回答整体耗时轻易超过 60s，
+/// 总超时会在流中途掐断，表现为 `读取上游流失败: ... operation timed out`。
+/// 只限连接建立与「两次数据到达的间隔」。
+pub fn chat_client() -> Result<reqwest::Client, reqwest::Error> {
+    crate::core::http::client(
+        crate::core::http::Spec::ua(UA)
+            .connect_timeout(20)
+            .read_timeout(600),
+    )
 }
 
 /// 构建模型目录用的 HTTP 客户端（UA 不同）。

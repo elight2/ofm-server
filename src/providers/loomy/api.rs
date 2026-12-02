@@ -20,10 +20,14 @@ use reqwest::Client;
 
 /// 构建 HTTP 客户端。
 ///
-/// 对话最长可能挂很久（上游推理模型首帧可达几十秒），故不设总超时，
-/// 只设连接超时避免挂死。
+/// 对话最长可能挂很久（上游推理模型首帧可达几十秒），故不设总超时；
+/// 用 `connect_timeout` + `read_timeout`（两次数据到达的最大间隔）避免挂死。
 pub fn client() -> Result<Client, reqwest::Error> {
-    crate::core::http::client(crate::core::http::Spec::default().connect_timeout(20))
+    crate::core::http::client(
+        crate::core::http::Spec::default()
+            .connect_timeout(20)
+            .read_timeout(600),
+    )
 }
 
 /// 客户端版本（`loomy-version` 请求头）。
