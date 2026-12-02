@@ -6,7 +6,7 @@
 |1|TRAE|trae|字节|www.trae.cn|kimi pro模型和qwen4max是会员专属, 不能用; 模型严重依赖修复提示词, 否则工作效果很差|
 |2|商汤小浣熊|raccoon|商汤|xiaohuanxiong.com|限流严重|
 |3|华为云 CodeArts Agent|codearts|华为云|codearts.huaweicloud.com|部分模型是"限时体验", 不一定长期可用|
-|4|MiniMax Code|minimax|MiniMax|agent.minimax.cn| |
+|4|MiniMax Code|minimax|MiniMax|code.minimax.cn| |
 |5|Loomy|loomy|讯飞|loomy.xunfei.cn|限流稍严重|
 |6|WorkBuddy中国版|workbuddy|腾讯|www.workbuddy.cn|小心风控|
 |7|AStudio|astudio|讯飞|agent.xfyun.cn| |
