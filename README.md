@@ -15,7 +15,7 @@
 3. 在客户端里填写[API配置](#API配置)
 
 ### 完整命令行参数
-* `ofm-server`: 启动服务
+* `ofm-server`或`ofm-server serve`: 启动服务
 * `ofm-server login 供应商id`: 获取供应商的登录凭证并保存
 * `ofm-server claim 供应商id(写all签到所有)`: 签到（每次签到写入 `运行目录/providers/供应商id/claim.log`，保留最近 50 条）
 * `ofm-server status 供应商id(写all输出全部供应商的简要信息)`: 获取供应商当前信息(输出接入状态, 当前余额, 最近一次成功签到的时间与增量, 凭证到期时间, 模型列表)
