@@ -3,17 +3,24 @@
 > 只记录结论, 不记录分析过程。
 > 每条结论标明来源: `<模块名/包名>` + `@ "<可搜索锚点>"`; 抓包/实测结论写 `来源: 抓包` / `来源: 实测`。
 
-* 文档更新日期: 2026-12-01(按最新版 Windows 客户端抓包 + 解包复核)
-* 版本(安装包文件名里): `2.3.110868`
-* 解包方式: `7z x` 解出安装包 PE 节与资源; 协议要点由 payload 内 bundle 的字符串锚点
-  (`llm_utils_chat`/`batch_get_detail_param`/`getClientHeaders`) 配合 mitmproxy 抓包确认。
-* 最新版客户端获取方式: 版本查询 `GET https://api.trae.cn/icube/api/v1/native/version/trae/cn/latest` → `data.manifest.win32.versions[region=cn]`(含 `version` + `url`), 最新查询仍返回 `version=3.4.28` / `2.3.110868`, 与下文常量一致(2026-12-01); 当前 Windows x64 直链 `https://lf-cdn.trae.com.cn/obj/trae-com-cn/pkg/app/releases/stable/2.3.110868/win32/TRAE_CN-Setup-x64.exe`
-* 版本常量(两个 version-code 易变): `app_version` = `ide_version`(请求头) = `3.4.28`;
-  登录/刷新 body 的 `IDEVersion` 也传 `3.4.28`; `buildVersion` = `2.3.110868`。
+* 文档更新日期: 2026-12-08(按最新版客户端解包复核: Linux tar.gz, 2.3.113839/3.4.30)
+* 版本(安装包文件名里): `2.3.113839`
+* 解包方式: Windows 包是 Inno Setup 6.4.0.1, 本机 `innoextract 1.9` 对它报
+  `basic_ios::clear: iostream error`, 故改解 **Linux tar.gz**(`innoextract` 同样失败, 直接 `tar xf` / `7z x`);
+  应用主体在 `resources/app/modules/ai-agent/libharness.so`(Rust 原生, 用 `grep -a` 读字符串)
+  + `resources/app/modules/**/@byted-icube/ai-modules-chat`。
+  `product.json` → `version=1.107.1`、`appVersion=3.4.30`、`tronBuildVersion=2.3.113839`、`traeVersionCode=20250325`。
+  协议要点再由字符串锚点(`llm_utils_chat`/`batch_get_detail_param`/`getClientHeaders`)配合 mitmproxy 抓包确认。
+* 最新版客户端获取方式: 版本查询 `GET https://api.trae.cn/icube/api/v1/native/version/trae/cn/latest` → `data.manifest.win32.versions[region=cn]`(含 `version` + `url`), 最新查询返回 `version=3.4.30` / `2.3.113839`, 与下文常量一致(2026-12-08); 当前 Windows x64 直链 `https://lf-cdn.trae.com.cn/obj/trae-com-cn/pkg/app/releases/stable/2.3.113839/win32/TRAE_CN-Setup-x64.exe`
+* 版本常量(两个 version-code 易变): `app_version` = `ide_version`(请求头) = `3.4.30`;
+  登录/刷新 body 的 `IDEVersion` 也传 `3.4.30`; `buildVersion` = `2.3.113839`。
   两个 version-code = `20261124`(见「对话」)。来源: 抓包(最新版 Windows 客户端) + 版本查询接口
-* 解包复核(2026-12-01): 最新版客户端路径清单与本实现用的端点一致, **无「接口版本低」证据**:
-  * 对话仍走 `/api/agent/v3/llm_utils_chat`(虽然 bundle 里另有 `/api/agent/v5/{generate,invoke,compact,stop}` 路径),
-    本次抓包对话**未走 v5**。
+* 解包复核(2026-12-08, 2.3.113839 / 3.4.30): 路径清单与本实现用的端点一致, **无「接口版本低」证据**:
+  * 对话仍走 `/api/agent/v3/llm_utils_chat`。`libharness.so` 里另有一批**未走**的新端点:
+    `/api/agent/v5/{generate,invoke,compact,stop,report_traces}`、`/api/v1/chat/start_chat`、
+    `/api/v1/chat/v5/start_chat`。它们只在 harness 内部新链路出现, 抓包对话**未走**。
+  * `20261124` 这个 version-code 在整包(含 `libharness.so`)里搜不到, 疑由服务端下发, 故仍沿用。
+  * UA 里的 `Chrome/142.0.7444.235 Electron/39.2.7` 在 `main.js` 只见 135/138, 属历史值但实测可用。
   * 目录 `/api/ide/v1/batch_get_detail_param`、签到 `/api/v2/ug/checkin_credits/*`、
     余额 `/api/v2/pay/ide_user_ent_usage` 都仍在用。
   * 官方客户端给请求注入普通头的主要是 `getClientHeaders()`(注入 `x-ide-version-code` 等)
@@ -26,15 +33,15 @@
   来源: 抓包
 * 回调端口 `40909`(官方硬编码)。
 * 授权页 query 关键项: `login_version=1`、`auth_from=trae`、`login_channel=native_ide`、
-  `plugin_version=2.3.110868`、`auth_type=local`、`client_id=ono9krqynydwx5`、`redirect=0`、
-  `x_app_version=3.4.28`(易变: 版本常量)、`x_app_type=stable`、`code_challenge`、`code_challenge_method=S256`。
+  `plugin_version=2.3.113839`、`auth_type=local`、`client_id=ono9krqynydwx5`、`redirect=0`、
+  `x_app_version=3.4.30`(易变: 版本常量)、`x_app_type=stable`、`code_challenge`、`code_challenge_method=S256`。
 * 回调返回的 query 直接含授权码: `authCodeInfo.AuthCode`(44 字符)+ `ExpireAt` + `ExpireDuration:600000`,
   以及 `host=https://api.trae.com.cn`。直接取 `AuthCode`, 无需再调 `GetPCAuthCode`。
 * 换令牌端点: `POST <回调返回 host>/trae/api/v3/oauth/ExchangeToken`(无认证)。
   来源: 抓包
-* 换令牌 body: `{ClientID, AuthCode, CodeVerifier, DeviceInfo{...}, IDEVersion:"3.4.28"}`。
+* 换令牌 body: `{ClientID, AuthCode, CodeVerifier, DeviceInfo{...}, IDEVersion:"3.4.30"}`。
 * `DeviceInfo` 关键字段: `DeviceID`/`MachineID`/`PlatformCode:"IDE_PC"`/`DeviceType:"PC"`/
-  `DeviceName`/`DeviceModel:""`/`ClientVersion:"3.4.28"`/`DevicePublicKey`(PEM EC prime256v1)/
+  `DeviceName`/`DeviceModel:""`/`ClientVersion:"3.4.30"`/`DevicePublicKey`(PEM EC prime256v1)/
   `DeviceBrand:""`/`DeviceCPU`/`OSInfo:"linux"`/`OSVersion`。
 * `machine_id`(64hex)/`device_id`(数字)/`DevicePublicKey` 同源于本机一对 EC P-256 密钥,
   **必须一起持久化**, 不能每次重新生成(服务端绑定设备, `DeviceBindStatus: BOUND`)。
@@ -74,7 +81,7 @@
 * `user-agent: TraeClient/TTNet`(**强制, 准入标签**): 换其他 UA → HTTP 200 + 流内 `event:error code:4011`(限流)。
 * `authorization: Cloud-IDE-JWT <jwt>`(强制): 缺失 → `401 {"code":1001}`。
 * `x-app-version` + `x-app-version-code` + `x-ide-version` + `x-ide-version-code`(四者齐全):
-  缺任一 → `400 expr_path=app_version_code`。版本常量: `x-app-version` = `x-ide-version` = `3.4.28`,
+  缺任一 → `400 expr_path=app_version_code`。版本常量: `x-app-version` = `x-ide-version` = `3.4.30`,
   两个 version-code 均为 `20261124`(易变: 版本常量)。来源: 抓包(最新版 Windows 客户端)。
   ⚠️ version-code 是**模型目录与新模型可用的闸门**(实测): 传 `20260212` 只回 6 个旧模型,
   且 `deepseek-v4.1-flash` 对话报 `4001`; 传 `20261124` 回完整 21 个(17 普通 + 4 VIP)且对话正常。
@@ -84,7 +91,7 @@
   不随运行系统变化, 与请求指纹相关)。`machine_id`/`device_id` 仍用凭证里的登录绑定值,
   **绝不能照抄抓包值**(会与 JWT 设备绑定校验冲突)。
 * 官方固定头(方案1补齐, 与明文分支兼容): `x-ide-version-type: stable`、`package-type: stable_cn`、
-  `app-version: 3.4.28`、`x-user-region: CN`、`x-device-brand: 20216`(= slardarAid)、`x-harness: 1`。
+  `app-version: 3.4.30`、`x-user-region: CN`、`x-device-brand: 20216`(= slardarAid)、`x-harness: 1`。
 * 追踪三头共用同一 trace id: `traceparent: 00-<32hex>-<16hex>-01`、
   `x-custom-trace-id: <32hex>`、`x-flow-traceparent: 04-<32hex>-<16hex>-01`(抓包验证)。
 * `x-machine-id`/`x-device-id` 不强制, 用凭证里的登录绑定值(同上, 不照抄抓包)。
@@ -151,7 +158,7 @@
 
 * 端点: `POST https://api.trae.cn/trae/api/v3/oauth/ExchangeToken`(无认证)。
   来源: 抓包
-* body: `{ClientID, ClientSecret:"", RefreshToken, DeviceInfo{...}, DeviceProof{...}, IDEVersion:"3.4.28"}`。
+* body: `{ClientID, ClientSecret:"", RefreshToken, DeviceInfo{...}, DeviceProof{...}, IDEVersion:"3.4.30"}`。
 * `DeviceProof` 签名: `["POST","/trae/api/v3/oauth/ExchangeToken",ClientID,RefreshToken,
   Timestamp,Nonce].join("\n")`, 用设备私钥 ECDSA-SHA256 → DER → 标准 base64。
   **注意 signing payload 是 RefreshToken 本身**, 不是 JSON body。

@@ -3,10 +3,10 @@
 > 只记录结论, 不记录分析过程。
 > 每条结论标明来源: `<模块名/包名>` + `@ "<可搜索锚点>"`; 抓包/实测结论写 `来源: 抓包` / `来源: 实测`。
 
-* 文档更新日期: 2026-12-02(核对上游版本与文档一致, 未解包)
-* 版本(安装包文件名里): `3.1.19`
+* 文档更新日期: 2026-12-08(版本核对 + 登录端点实测, 未重新解包)
+* 版本(安装包文件名里): `3.1.24`
 * 解包方式: 读客户端 TS 源码
-* 最新版客户端获取方式: 版本查询 `GET https://code.minimax.cn/v1/api/config/web/common_config?filter=agent_config,...` → `data.agent_config.cnX64WindowsDownloadUrl`(文件名里含版本); 当前 Windows x64 直链 `https://filecdn.minimax.chat/public/minimax-agent-prod/release/MiniMax%20Code%20Setup%203.1.19-x64.exe`
+* 最新版客户端获取方式: 版本查询 `GET https://code.minimax.cn/v1/api/config/web/common_config?filter=agent_config,...` → `data.agent_config.cnX64WindowsDownloadUrl`(文件名里含版本); 当前 Windows x64 直链 `https://filecdn.minimax.chat/public/minimax-agent-prod/release/MiniMax%20Code%20Setup%203.1.24-x64.exe`
 
 ## 登录
 
@@ -17,6 +17,8 @@
   * 令牌 `POST https://account.minimax.cn/oauth2/token`(同上)
   * 撤销 `POST https://account.minimax.cn/oauth2/revoke`
   * 确认页 `https://account.minimax.cn/oauth-authorize?user_code=<UC>&client_surface=desktop&download_source=default`
+    (实测 `/device/code` 直接下发 `verification_uri_complete = https://account.minimax.cn/oauth-authorize?user_code=<UC>`,
+    该地址回 200; 注意**不是** `/oauth2/authorize`, 后者回 401)
 * `client_id`/`scope`/`audience` = `mcode-public`/`agent.default`/`agent-backend`。
 * PKCE: 32 字节随机 → `code_verifier`(base64url 43 字符)→ `code_challenge = base64url(sha256(verifier))`。
 * `/device/code` body: `client_id=mcode-public&scope=agent.default&audience=agent-backend

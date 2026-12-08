@@ -3,19 +3,19 @@
 > 只记录结论, 不记录分析过程。
 > 每条结论标明来源: `<模块名/包名>` + `@ "<可搜索锚点>"`; 抓包/实测结论写 `来源: 抓包` / `来源: 实测`。
 
-* 文档更新日期: 2026-12-02
-* 版本(安装包文件名里): `3.7.1`(Windows x64, 安装包 `AStudio-3.7.1-windows.exe`)
+* 文档更新日期: 2026-12-08(解包 3.7.3 复核)
+* 版本(安装包文件名里): `3.7.3`(Windows x64, 安装包 `AStudio-3.7.3-windows.exe`)
 * 解包方式: 安装包是 **.NET 自定义安装器**(非 NSIS/Inno/7z 标准封装), `7z l` 只识别到外层 PE(`Name = AstronInstaller.dll`)。
   真正的应用载荷是一段内嵌 **7z 归档**(LZMA2, `Blocks = 551`), 从 PE 尾部起, 需按 7z 签名定位后裸解:
-  1. 在文件里找 `7z` 魔数(字节 `37 7a bc af 27 1c`)首次出现处 → 本版为偏移 `11907982`(`0xB5AE8E`);
+  1. 在文件里找 `7z` 魔数(字节 `37 7a bc af 27 1c`)首次出现处 → 3.7.3 为偏移 `11907966`(`0xB5B37E`), 3.7.1 为 `11907982`(`0xB5AE8E`);
      之后还有两处是 7z 结构内的假签名(在归档末尾), **只取第一处**。
-  2. `dd if=AStudio-3.7.1-windows.exe of=payload.7z bs=1 skip=11907982`(或 python 切片), 用 `7z x payload.7z` 解出。
+  2. `dd if=AStudio-3.7.3-windows.exe of=payload.7z bs=1 skip=11907966`(或 python 切片), 用 `7z x payload.7z` 解出。
      根目录为 `locales/`、`resources/`。
   3. `resources/app.asar` 是 Electron asar(标准格式, 头部 `04 00 00 00` + 长度 + JSON 清单)。
      可直接用 Python 解析 asar 头(`json` 清单, 文件 `offset` 相对 `16 + 头部长度对齐`)取任意文件, 无需 `asar` 工具。
      也可先 `7z` 只解出 `resources/app.asar` 存盘, 再用脚本抽取。
   4. **代码全在 `apps/` 下的 JS 里**, 无需运行客户端。`app.asar.unpacked/` 只有二进制原生模块(可忽略)。
-* 最新版客户端获取方式: 版本查询 `GET https://agent.xfyun.cn/xingchen-studio/client/releases/latest` → `data[]` 每项含 `platform`(`win`/`mac`)、`arch`、`version`、`downloadUrl`、`fileName`、`size`、`sha512`、`pubDate`(该端点**无需登录**); 当前 Windows x64 直链 `https://astudio-cdn.xf-yun.com/downloads/astroncode_package/AStudio-3.7.1-windows.exe`, macOS arm64 直链 `https://astudio-cdn.xf-yun.com/downloads/astroncode_package/AStudio-3.7.1-arm64.dmg`。
+* 最新版客户端获取方式: 版本查询 `GET https://agent.xfyun.cn/xingchen-studio/client/releases/latest` → `data[]` 每项含 `platform`(`win`/`mac`)、`arch`、`version`、`downloadUrl`、`fileName`、`size`、`sha512`、`pubDate`(该端点**无需登录**); 当前 Windows x64 直链 `https://astudio-cdn.xf-yun.com/downloads/astroncode_package/AStudio-3.7.3-windows.exe`, macOS arm64 直链 `https://astudio-cdn.xf-yun.com/downloads/astroncode_package/AStudio-3.7.3-arm64.dmg`。
   (来源: 下载页 `https://agent.xfyun.cn/studio-download` 前端资源 @ `dfe="/xingchen-studio/client/releases"`,`ffe=()=>Lt.get(\`${dfe}/latest\`)`。)
 
 ## 客户端架构(定位代码用)
@@ -53,9 +53,9 @@
 
 ### 公共请求头(所有上游请求)
 
-- 版本头: `clientType` = `21`(Windows)/`22`(macOS), `studioVersion` = `3.7.1`(纯数字版号, 去后缀)。
+- 版本头: `clientType` = `21`(Windows)/`22`(macOS), `studioVersion` = `3.7.3`(纯数字版号, 去后缀)。
   来源: `index.mjs` @ `function resolveAstronStudioClientType`(`win32→"21"`,`darwin→"22"`)、@ `setAstronStudioClientIdentityHeaders`(`headers.set("clientType"…)`,`headers.set("studioVersion"…)`)
-- 另一条: `clientVersion: 3.7.1`, 仅当目标域名属于 `xfyun.cn`/`xf-yun.com`/`iflytek.com`/`iflysec.com` 时注入。
+- 另一条: `clientVersion: 3.7.3`, 仅当目标域名属于 `xfyun.cn`/`xf-yun.com`/`iflytek.com`/`iflysec.com` 时注入。
   来源: `outbox-Bu_hCcWg.mjs` @ `function withClientVersionHeaders`、@ `isClientVersionDestination`
 - 未带 cookie 时: 响应无 `{code,data}` 也会被当成功(如 `whoami` 回 HTTP 200), 判定登录态一律看 cookie 是否换来 `modelBearerToken`。
 

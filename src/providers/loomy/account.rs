@@ -1,7 +1,10 @@
 //! 讯飞账号网关（`account.xfinfr.com`）调用层。
 //!
 //! Loomy 客户端不自己维护账号体系，登录全部打讯飞账号网关。协议见
-//! `provider-info/loomy.md` §1，签名见 [`super::sign`]。
+//! `provider-info/loomy.md`「旧签名网关」，签名见 [`super::sign`]。
+//!
+//! ⚠️ 2.0.0 客户端已改用 `loomy.xunfei.cn/api/workspace/auth/*`（无签名、带极验），
+//! 但本网关**仍在线可签**，且签发的 `session` 与 workspace 协议共用，故继续用它。
 //!
 //! 业务信封统一为 `{"code":"000000","desc":"成功","data":{...}}`，
 //! `code != 000000` 即失败（`desc` 为可直接展示的中文原因）。

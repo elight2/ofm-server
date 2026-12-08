@@ -22,10 +22,10 @@ pub const CLIENT_ID_KERNEL: &str = "CodeArts_Tui";
 pub const PLUGIN_NAME: &str = "snap_vscode";
 /// `plugin-version`（扩展 package.json `version`）。
 ///
-/// 官方扩展的 `version` 随客户端版本递增：Windows x64 `26.11.302` 打包的是
-/// `26.11.300`，Linux x64 `26.11.200` 打包的是 `26.11.200`。
-/// 该值只用于授权/票据等**管理面**请求，落后不影响对话，故取较新的 Windows 值。
-pub const PLUGIN_VERSION: &str = "26.11.300";
+/// 官方扩展的 `version` 随客户端版本递增：Windows x64 `26.11.400` 打包的是
+/// `26.11.400`（与客户端同号）。
+/// 该值只用于授权/票据等**管理面**请求，落后不影响对话。
+pub const PLUGIN_VERSION: &str = "26.11.400";
 
 pub const TOKEN_PATH: &str = "/v1/oauth2/tokens";
 

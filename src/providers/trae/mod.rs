@@ -95,7 +95,7 @@ impl TraeProvider {
         vec![
             ("user-agent", UA_TTNET.to_string()),
             ("authorization", format!("Cloud-IDE-JWT {token}")),
-            // 抓包实测 x-ide-version 与 x-app-version 同为 3.4.28（文档写 1.107.1 有误）。
+            // 抓包实测 x-ide-version 与 x-app-version 同为 3.4.30（文档写 1.107.1 有误）。
             ("x-app-version", APP_VERSION.to_string()),
             ("x-app-version-code", APP_VERSION_CODE.to_string()),
             ("x-ide-version", APP_VERSION.to_string()),

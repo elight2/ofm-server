@@ -15,12 +15,12 @@ pub const HOST_CONSOLE: &str = "https://www.trae.cn";
 pub const HOST_ICUBE: &str = "https://api.trae.com.cn";
 
 pub const CLIENT_ID: &str = "ono9krqynydwx5";
-pub const APP_VERSION: &str = "3.4.28";
+pub const APP_VERSION: &str = "3.4.30";
 pub const APP_VERSION_CODE: &str = "20261124";
 pub const IDE_VERSION: &str = "1.107.1";
 pub const IDE_VERSION_CODE: &str = "20261124";
 /// 安装包版本（tronBuildVersion），授权页 `plugin_version` 字段用它。
-pub const BUILD_VERSION: &str = "2.3.110868";
+pub const BUILD_VERSION: &str = "2.3.113839";
 
 pub const UA_TTNET: &str = "TraeClient/TTNet";
 pub const UA_VSCODE: &str = "VSCode 1.107.1 (Trae CN)";

@@ -46,8 +46,8 @@ pub(crate) const SSO_BASE: &str = "https://sso.xfyun.cn/";
 
 /// 客户端版本号（`studioVersion` 与 `clientVersion` 同值）。
 ///
-/// 来源: 客户端 `package.json` `version = "3.7.1"`。上游若升级需同步，属易变项。
-pub(crate) const STUDIO_VERSION: &str = "3.7.1";
+/// 来源: 客户端 `package.json` `version = "3.7.3"`。上游若升级需同步，属易变项。
+pub(crate) const STUDIO_VERSION: &str = "3.7.3";
 
 pub struct AstudioProvider {
     root: PathBuf,

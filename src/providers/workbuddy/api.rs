@@ -63,10 +63,10 @@ pub const DOMAIN: &str = "www.workbuddy.cn";
 /// **必需**：上游 `/v3/config` 会校验 UA，缺失或不是 WorkBuddy 品牌 UA 时
 /// 回 `code=12403`（`check ua, get coding copilot version error`）。
 /// 官方取值是 `WorkBuddy/<版本>`（见 `buildWorkbuddyBrandUserAgent`）。
-pub const UA: &str = "WorkBuddy/5.11.3";
+pub const UA: &str = "WorkBuddy/5.12.3";
 
 /// 客户端版本（`X-IDE-Version` 头用）。
-pub const CLIENT_VERSION: &str = "5.11.3";
+pub const CLIENT_VERSION: &str = "5.12.3";
 
 /// 官方客户端标识（`X-IDE-Type` / `X-IDE-Name`）。
 pub const IDE_NAME: &str = "WorkBuddy";

@@ -3,10 +3,12 @@
 > 只记录结论, 不记录分析过程。
 > 每条结论标明来源: `<模块名/包名>` + `@ "<可搜索锚点>"`; 抓包/实测结论写 `来源: 抓包` / `来源: 实测`。
 
-* 文档更新日期: 2026-12-02(核对上游版本与文档一致, 未解包)
-* 版本(安装包文件名里): `5.11.3.43806934`
-* 解包方式: 解包 JS(`main/` + `@genie/agent-harness`)
-* 最新版客户端获取方式: 版本查询 `GET https://www.workbuddy.cn/v2/update?platform=workbuddy-win32-x64-user` → `version` + `url` + `sha256hash`; 当前 Windows x64 直链 `https://download.codebuddy.cn/workbuddy/saas/win32-x64-user/WorkBuddy-win32-x64-user-5.11.3.43806934-ecace0f7.exe`
+* 文档更新日期: 2026-12-08(解包 5.12.3 复核)
+* 版本(安装包文件名里): `5.12.3.45538627`
+* 解包方式: NSIS 安装包 → `$PLUGINSDIR/app-64.7z` → Electron `resources/app.asar` 解包
+  (`main/` + `@genie/agent-harness`); 登录前缀取自 `app.asar.unpacked/cli/product.json`
+  @ `"prefixPath":"/plugin"`, 实际路由 = `/v2${prefixPath}/...`
+* 最新版客户端获取方式: 版本查询 `GET https://www.workbuddy.cn/v2/update?platform=workbuddy-win32-x64-user` → `version` + `url` + `sha256hash`; 当前 Windows x64 直链 `https://download.codebuddy.cn/workbuddy/saas/win32-x64-user/WorkBuddy-win32-x64-user-5.12.3.45538627-ecf7b820.exe`
 
 ## 登录
 
@@ -21,13 +23,15 @@
   3. `GET /v2/plugin/auth/token?state=<state>`(头同①)→ 未就绪 `code=11217`; 就绪返回
      `{accessToken, refreshToken, tokenType:"Bearer", expiresIn, expiresAt, refreshExpiresIn, refreshExpiresAt, domain, enterpriseId}`
   4. `GET /v2/plugin/account`(`Authorization: Bearer <accessToken>`)→ `{uid, uin, nickname, ..., enterpriseId, ...}`
+     (多账号列表是 `GET /v2/plugin/accounts` → `data.accounts[]`, 结构相同)
+* 另有设备码登录 `POST /v2/plugin/device/auth/code`(客户端内 1 处, 本实现未用)。
 * 轮询间隔 **1 秒**, 总超时 **5 分钟**。account 未就绪 → `code=12151`。
 * 需持久化: `accessToken`/`refreshToken`/`expiresAt`/`refreshExpiresAt`/`uid`(→ `X-User-Id`)/
   `enterpriseId`(→ `X-Enterprise-Id`)/`domain`(→ `X-Domain`)。
 
 ## 模型列表
 
-* 主源: `GET https://www.workbuddy.cn/v2/enterprises/personal/models`, 头 `User-Agent: WorkBuddy/5.11.3`(缺失回 `code=12403`)。
+* 主源: `GET https://www.workbuddy.cn/v2/enterprises/personal/models`, 头 `User-Agent: WorkBuddy/5.12.3`(缺失回 `code=12403`)。
 * 备源: `GET https://www.workbuddy.cn/v3/config`(超时 5s, 结构同上)。
 * 响应: `{"code":0,"data":{"models":[{id,name,credits,vendor,maxInputTokens,maxOutputTokens,
   supportsToolCall,supportsImages,supportsReasoning,reasoning:{...}}],"agents":[{name:"cli", models:[...]}]}}`。

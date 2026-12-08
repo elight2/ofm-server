@@ -429,7 +429,7 @@ mod tests {
         assert!(u.contains("code_challenge_method=SHA-256"));
         assert!(u.contains("auth_callback_url=http%3A%2F%2F127.0.0.1%3A34567%2Foauth%2Fcallback"));
         assert!(u.contains("plugin-name=snap_vscode"));
-        assert!(u.contains("plugin-version=26.11.300"));
+        assert!(u.contains("plugin-version=26.11.400"));
         assert!(u.contains(&format!("ticket_id={ticket}")));
     }
 

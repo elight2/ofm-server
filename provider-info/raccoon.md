@@ -3,10 +3,10 @@
 > 只记录结论, 不记录分析过程。
 > 每条结论标明来源: `<模块名/包名>` + `@ "<可搜索锚点>"`; 抓包/实测结论写 `来源: 抓包` / `来源: 实测`。
 
-* 文档更新日期: 2026-12-02
-* 版本(安装包文件名里): `1.2.7`
+* 文档更新日期: 2026-12-08
+* 版本(安装包文件名里): `1.2.9`
 * 解包方式: NSIS 安装包 → `$PLUGINSDIR/app-64.7z` → `resources/app.asar`(自写 asar 解包) + `resources/box-agent-runtime/bin/box-agent-acp.exe`(PyInstaller 单文件, 尾部 `MEI` 归档 + `PYZ.pyz`, 用 3.12 `marshal` 解析字节码)
-* 最新版客户端获取方式: 版本查询 `GET https://xiaohuanxiong.com/download/catalog` → `options[id=windows-x64]`(含 `version` + `url` + `checksum`); 当前 Windows x64 直链 `https://sta-volc.xiaohuanxiong.com/office-agent/win/商汤小浣熊-1.2.7-x64.exe`, size `433322448`, checksum `aRgoqC585/fVwgfoYWN5XrqxhxEScwlpNV1B3hWcJZW1ec8QiIB8zAroFtjUFapPU+mROvLiJYbCglRZC9Yoyg==`
+* 最新版客户端获取方式: 版本查询 `GET https://xiaohuanxiong.com/download/catalog` → `options[id=windows-x64]`(含 `version` + `url` + `checksum`); 当前 Windows x64 直链 `https://sta-volc.xiaohuanxiong.com/office-agent/win/商汤小浣熊-1.2.9-x64.exe`, size `446638520`, checksum `55Th9KN6ZBiZMqpyHHvMob/SXxTRrzbyzFysFcgqGCZ+yIEZBGzoHQJWowsgHplve5i5hu2xDCEOizs7gpOyQg==`
 
 ## 登录
 
@@ -29,7 +29,7 @@
 * 授权码失效回 `code:200035`(`AUTHORIZATION_CODE_NOT_FOUND`), 且是 **HTTP 400** 而非 200 信封。
 * 令牌: `access_token`/`refresh_token`/`office_identity`。`office_identity` 为 `personal` 或组织码;
   **非 personal 时所有请求须带 `X-Org-Code`**。
-* 1.2.7 的 `box-agent-acp` 不接收主进程注入的 token, 而是每次请求前读 `config/auth.json`
+* 1.2.9 的 `box-agent-acp` 不接收主进程注入的 token, 而是每次请求前读 `config/auth.json`
   (支持 `{"access_token"|"token"|"auth_token"}` 三种键), `api_key` 只是占位符(`box-agent-no-auth`)。
   来源: `box_agent.auth` @ `"AUTH_TOKEN_FILE_KEYS"`、`box_agent.llm.base` @ `"box-agent-no-auth"`
 * 实测两者是**同一 JWT**(同 `jti`、同 `exp`), 有效期 30 天。
@@ -45,7 +45,7 @@
 * `code` 必须为 0; 只取 `categories[].type == "chat"`, 按 `name` 去重(保留首个)。
 * `visible == false` 才过滤, **字段缺失视为可见**。
 * `context_window` 兼容 `params.context_window` 与顶层; `default_model` 不在列表内则退化为第一个。
-* 1.2.7 目录新增字段(客户端据此渲染, 本项目非必需):
+* 1.2.7 起目录新增字段(客户端据此渲染, 本项目非必需):
   * 模型名优先取 `model_name`, 退回 `name`。
   * `ability_level`(正整数, 缺省 1)、`reasoning_efforts`(字符串数组, 缺省不显示)。
   * `params.raccoon_thinking` = `{managed, supported, can_disable, display_levels:[{value,label}], default_level}`,
@@ -53,7 +53,7 @@
     且 `default_level == (can_disable ? "off" : "level_1")`), 校验不过则视为不支持。
   * `tags` 中 `image`/`image-understanding` 归一为 `vision`。
   来源: `build/src/lib/agent/localAgentModelRoutingCore.js` @ `"normalizeLocalAgentRoutingCatalog"`
-* 目录端点在 1.2.7 仍会**超时重试一次**, 且 401 时刷新 token 后重试一次(最多两次请求)。
+* 目录端点在 1.2.9 仍会**超时重试一次**, 且 401 时刷新 token 后重试一次(最多两次请求)。
   来源: `build/electron/main/client/models/hostedModels.js` @ `"timeoutRetries"`
 * 倍率取 **`billing_effective_multiplier`**(已计入折扣), 注意 `Some(0.0)`(限免)不等于 `None`。
 * 响应里**没有** `points_multiplier` 字段, 只有 `billing_*` 系列。
@@ -64,14 +64,14 @@
   私有部署另用 `/api/desktop/llm/v1/chat/completions`;**测试环境**为 `https://code-stage.xiaohuanxiong.com/api/web/llm/v2`。
   来源: `box_agent.llm.error_messages` @ `"_GATEWAY_CHAT_PATHS"`、`box_agent.llm.openai_client` @ `"code-stage"`
 * 身份靠请求头而非 UA(该端点不校验 UA)。
-* 头(官方 1.2.7 由 `box-agent-acp` 发送):
+* 头(官方 1.2.9 仍由 `box-agent-acp` 发送):
   * `Authorization: Bearer <access_token>` + `X-Org-Code`(非 personal)。
   * `x-client-name`/`x-client-platform`/`x-client-version`/`x-client-os-version`/`x-client-channel`/`x-client-device-id`,
     仅在 `xiaohuanxiong.com`(或 `*.xiaohuanxiong.com`)域名发送, 其余域名一律不带。
     取值来自主进程下发的 `host_client_info`: `platform = desktop-<os>-<arch>`(如 `desktop-windows-x64`),
-    `version = v<app version>`(如 `v1.2.7`), `channel = official`, 缺失时 `name=raccoon`/`platform=unknown`。
+    `version = v<app version>`(如 `v1.2.9`), `channel = official`, 缺失时 `name=raccoon`/`platform=unknown`。
   * `X-RACCOON-Session-ID`/`X-RACCOON-Turn-ID`/`X-RACCOON-Title`/`X-RACCOON-Call-Kind`: 仅链路关联, 可省略。
-  * 1.2.7 的 box-agent **不发** `X-Raccoon-Language`(那是渲染层 HTTP 客户端的头)。
+  * 1.2.9 的 box-agent **不发** `X-Raccoon-Language`(那是渲染层 HTTP 客户端的头)。
   来源: `box_agent.client_info` @ `"x-client-version"`、`box_agent.llm.base` @ `"X-RACCOON-Session-ID"`
 * 本项目只发 `Authorization`/`X-Org-Code`/`Content-Type`/`X-Raccoon-Language`, 上述附加头均可省略(实测)。
 * 请求体**标准 OpenAI Chat Completions 原样**。
@@ -82,7 +82,7 @@
 * 输出上限取目录 `params.max_tokens`。
 * `tools[].function.parameters` 保持**对象**(不是字符串)。
 * `tool_choice` 原样透传(四种取值均生效); 未指定/`"auto"` 时不发送该字段。
-* 流式时官方恒发 `stream_options: {"include_usage": true}`(1.2.7 新增显式请求)。
+* 流式时官方恒发 `stream_options: {"include_usage": true}`(1.2.7 起显式请求)。
 * 输出上限默认用 `max_tokens`, 少数模型(`_max_completion_token_bindings`)改用 `max_completion_tokens`;
   被判 `unsupported_parameter` 时两者互换重试一次。本项目不发送上限, 由目录 `params.max_tokens` 决定。
 * 思考控制按模型家族(`box_agent.llm.openai_client` @ `"_apply_legacy_thinking_params"`):
@@ -117,7 +117,7 @@
 * 端点对 IAM token 不报错, 但服务端**不会重新签发**(至少 30 天有效期内不会)。
 * IAM 登录磁盘上**根本没有 `refresh_token`**(主进程账号模块在签发时就把 IAM token 的 refresh_token 丢掉)。
 * `iam/confirm` 不是续期接口: 只确认「设备/会话仍需二次确认」, 返回 `{code:0}` 但**不返回任何 token**。
-* 1.2.7 的 box-agent 用同一窗口(300s)在本地判断 JWT `exp`, 临近过期才发 `/refresh`;
+* 1.2.9 的 box-agent 用同一窗口(300s)在本地判断 JWT `exp`, 临近过期才发 `/refresh`;
   `refresh_token` 缺失且 token 不可解析时直接报「需要登录」而不发裸请求。
   来源: `box_agent.auth` @ `"AUTH_REFRESH_WINDOW_SECONDS"`
 * 本项目仍应继续调 `/refresh`(将来若服务端改为真轮换, 能自动受益), 但不要指望它延长期限。
@@ -137,7 +137,19 @@
 * 无传统签到端点, 用**登录领取**端点。
 * 桌面端自己的领取端点是 `POST https://xiaohuanxiong.com/api/web/desktop/v1/login/points/grant`,
   头 `X-Client-Platform: desktop-<os>`(不含 arch) + `X-Client-Version: v<app version>`, 无请求体。
-  1.2.7 渲染层只用这个端点。来源: `out/_next/static/chunks/52462.*.js` @ `"login/points/grant"`
+  1.2.9 渲染层仍只调这个桌面端点。来源: `app.asar` @ `"/api/web/desktop/v1/login/points/grant"`
+* **1.2.9 新增桌面端每日签到**(取代旧的「登录领取」作为每日积分入口, 登录领取仍保留):
+  `POST {office}/api/web/points/v2/daily-claim/prepare` → `data:{claim_token, points}`,
+  再过阿里云滑块验证码 `captcha_param` → `POST {office}/api/web/points/v2/daily-claim` body `{claim_token, captcha_param}`
+  → `data:{status:"claimed", granted_points, available_points}`。
+  资格查 `GET .../setting_info` 的 `data.daily_point_claim = {enabled, status, points, business_date_timestamp}`,
+  `status == "claimable"` 才能领。业务码: `1000201` 验证码无效 / `1000202` 验证码不可用 / `1000203` 过期 /
+  `1000204` 今日已领 / `1000205` 处理中 / `1000206` 失败 / `1000207` 过期。
+  来源: `app.asar` @ `"prepareDailyClaim()"`、`"daily-claim-captcha"`
+  ⚠️ **生产环境对普通账号实测这两个端点均回 `404 page not found`**(`daily_point_claim.enabled == false`),
+  即该功能是灰度/白名单开关; 本项目仍走移动端登录领取, 不需要滑块。
+  ⚠️ 拼 URL 时注意 `office_home` 可能带路径前缀: `office.xiaohuanxiong.com` 会 `308` 跳到
+  `xiaohuanxiong.com/work/...`, 用 `/work` 前缀反而要求 web 登录态(cookie)。走 `/api/web/points` 裸前缀才通。
 * 本项目用的是移动端端点: `POST https://xiaohuanxiong.com/api/web/mobile/v1/login/points/grant`。
 * 头: `X-Client-Platform: app-android` + `X-Client-Version: v1.1.0`(无请求体)。
 * 响应: `{code:0, data:{granted:bool, popup?:{points, display_name, source}}}`。
@@ -145,7 +157,7 @@
 * 服务端幂等: 同日重复调用回 `granted:false`(这是**正常跳过, 不是错误**)。
 * `popup.source` 枚举: `daily`/`monthly`/`old_user`/`new_user`/`desktop_login`/`mobile_login`。
 * 桌面端 token 可直接调移动端端点(服务的 `aud` 仅 `xiaohuanxiong.com`, 无客户端类型绑定, 只校验 header)。
-* ⚠️ **版本号必须用 `v1.1.0`**(APK 版本), 不可复用桌面版 `v1.2.7`, 否则自相矛盾。
+* ⚠️ **版本号必须用 `v1.1.0`**(APK 版本), 不可复用桌面版 `v1.2.9`, 否则自相矛盾。
 * ⚠️ **定时刷 token/拉余额/发对话都不会触发每日发放**, 只有真实客户端登录才算「登录」。
   故不能用「定时刷新」代替签到, 必须直接调领取端点。
 * ⚠️ **账单 `created_at` 不可信**: `bill_id` 前缀为 `daily_makeup:` 的是事后补记账单,

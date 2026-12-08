@@ -25,11 +25,11 @@ pub const POINTS_PREFIX: &str = "/api/web/points";
 pub const DESKTOP_PREFIX: &str = "/api/web/desktop/v1";
 
 /// 登录与续期用 UA：官方是 Electron 41 桌面壳（Chrome 146）。
-pub const UA: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) raccoon-ai/1.2.7 Chrome/146.0.7680.72 Electron/41.0.1 Safari/537.36";
+pub const UA: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) raccoon-ai/1.2.9 Chrome/146.0.7680.72 Electron/41.0.1 Safari/537.36";
 
 /// 官方桌面端版本，记录用：移动端端点必须报移动端版本，不可混用（见 `claim::MOBILE_VERSION`）。
 #[allow(dead_code)]
-pub const CLIENT_VERSION: &str = "v1.2.7";
+pub const CLIENT_VERSION: &str = "v1.2.9";
 /// 官方桌面端 `X-Client-Platform` 取值，记录用（box-agent 会带 arch；移动端用 `app-android`）。
 #[allow(dead_code)]
 pub const CLIENT_PLATFORM: &str = "desktop-linux-x64";

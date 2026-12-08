@@ -1,8 +1,8 @@
 //! Loomy HTTP 客户端与共享常量。
 //!
-//! 模型侧（对话 / 目录 / 积分）走讯飞网关 `loomyad.xunfei.cn`，**不是**
-//! `api.loomy.ai`（那个域名只用于客户端升级检查 `/api/v1/version/check`，
-//! 见 `provider-info/loomy.md` §0）。
+//! 模型侧（对话 / 目录 / 积分）走讯飞网关 `loomyad.xunfei.cn`；登录与签到/积分资格走
+//! workspace 网关 `loomy.xunfei.cn/api/workspace/*`（2.0.0 客户端的新协议）。
+//! 协议实况见 `provider-info/loomy.md`。
 //!
 //! # 两套错误形态
 //!
@@ -31,7 +31,7 @@ pub fn client() -> Result<Client, reqwest::Error> {
 }
 
 /// 客户端版本（`loomy-version` 请求头）。
-pub const VERSION: &str = "0.9.39";
+pub const VERSION: &str = "2.0.0";
 
 /// 模型 API 基地址。
 pub const MODEL_BASE_URL: &str = "https://loomyad.xunfei.cn/api/v1";

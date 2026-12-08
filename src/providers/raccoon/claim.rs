@@ -51,7 +51,7 @@ const BALANCE_PATH: &str = "/api/web/points/v1/balance";
 const CLIENT_PLATFORM: &str = "app-android";
 /// 移动端版本号，取分析用的 APK（`raccoon-1.1.0`）。
 ///
-/// 不复用桌面版的 `api::CLIENT_VERSION`（`v1.2.7`）：那是 Electron 客户端版本，
+/// 不复用桌面版的 `api::CLIENT_VERSION`（`v1.2.9`）：那是 Electron 客户端版本，
 /// 冒充移动端却报桌面版本自相矛盾。
 const MOBILE_VERSION: &str = "v1.1.0";
 

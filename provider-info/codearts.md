@@ -3,20 +3,18 @@
 > 只记录结论, 不记录分析过程。
 > 每条结论标明来源: `<模块名/包名>` + `@ "<可搜索锚点>"`; 抓包/实测结论写 `来源: 抓包` / `来源: 实测`。
 
-* 文档更新日期: 2026-12-02
-* 版本(安装包文件名里): `26.11.302`(Windows x64)
+* 文档更新日期: 2026-12-08
+* 版本(安装包文件名里): `26.11.400`(Windows x64)
 * 解包方式: 解包读打包 JS + 明文 curl 实测(本机 x86_64, 安装包 arm64, **从未运行官方客户端, 无抓包**)
-* 最新版客户端获取方式: 无独立版本接口, 抓下载页 `https://codearts.huaweicloud.com/download.html` 解析 `latest/` 文件名里的版本号; 当前 Windows x64 直链 `https://codearts-agent-obs-cdn.huaweicloud.com/codearts/ai/latest/codearts-agent-x64-26.11.302-26fdeea.exe`
+* 最新版客户端获取方式: 无独立版本接口, 抓下载页 `https://codearts.huaweicloud.com/download.html` 解析 `latest/` 文件名里的版本号; 当前 Windows x64 直链 `https://codearts-agent-obs-cdn.huaweicloud.com/codearts/ai/latest/codearts-agent-x64-26.11.400-6a3edb4.exe`
 
 ## 打包版本对照
 
-同一发布批次里 **Windows 与 Linux 打包的扩展/内核版本不同**, 引用常量时要认清来源:
-
 | 客户端 | 扩展 `package.json` `version` | 内核客户端版本常量 | `x-ot-client-version` |
 |---|---|---|---|
-| Windows x64 `26.11.302` | `26.11.300` | `126.11.3-20261124194420` | `126.11.3-20261124194420` |
-| Linux x64 `26.11.200` | `26.11.200` | `126.11.2-20261117200150` | `126.11.2-20261117200150` |
+| Windows x64 `26.11.400` | `26.11.400` | `126.11.4-20261203154404` | `126.11.4-20261203154404` |
 
+* 早期批次(如 Windows `26.11.302`)扩展与内核版本号不同, 现批次**同号**。来源: `huaweicloud.codearts-snap/package.json` @ `"version": "26.11.400"`、`resources/app/out/...` @ `Ma="126.11.4-20261203154404"`。
 * `plugin-version` = 扩展 `package.json` 的 `version`（官方 kernel 的 `Md.plugin_version`）。
 * `x-ot-client-version` = 内核打包时的客户端版本常量（官方 kernel 的 `_a`/`Ga`）,
   官方在 **CLI 模式**下固定用它, 不取全局配置里的 `clientVersion`。
@@ -93,7 +91,7 @@
   * `X-Security-token` = `security_token`(参与签名)
   * `X-Language` = `zh`/`en`
   * `model-id`/`model-name` = 模型 id/名称
-  * `x-ot-client-type`/`x-ot-client-version`/`x-ot-function` = CLI 固定 `CLI`/`126.11.3-20261124194420`/`agent-tui`(易变: 版本常量, 见 §打包版本对照)
+  * `x-ot-client-type`/`x-ot-client-version`/`x-ot-function` = CLI 固定 `CLI`/`126.11.4-20261203154404`/`agent-tui`(易变: 版本常量, 见 §打包版本对照)
   * `x-ot-trace-id`/`x-ot-span-id`/`x-snap-traceid`/`x-ot-session-id`/`user-session-id`/`user-msg-id`/`created-time` 缺失则随机 UUID 或空串
   * `Content-Type: application/json`
 * 签名器补 `Host`、`X-Sdk-Date`、`X-Sdk-Content-Sha256`、`Authorization`。
@@ -175,11 +173,13 @@
 
 ## 签到
 
-* 端点(`base` = `https://snap-access.cn-north-4.myhuaweicloud.com`, 与 chat 同域):
+* 端点(`base` = `policyCenterDomain` + `/PromptCenterService`; 生产 `https://snap-access.cn-north-4.myhuaweicloud.com/PromptCenterService`,
+  代码里以 `chatDomain` 拼接, 两者同域; 来源: `huaweicloud.codearts-snap/out/extension.js` @ `_welfareClaimUrl=`):
   * `GET {base}/v1/ops/delivery?channel=IDE` 活动列表 → `data.items[]`
   * `POST {base}/v1/ops/claim` 领取
   * `POST {base}/v1/ops/confirm` 到账确认
 * body: `claim: {"campaignId","channel":"IDE","idempotentKey":"claim_<id>_all_<ms>"}`; `confirm: {"campaignId"}`。
+  扩展另一处调用点只传 `{campaignId, channel:"IDE"}`(福利面板), 其余字段由包装层补。来源: `out/extension.js` @ `this.request("/v1/ops/claim", "POST"`
 * 响应: `{"code":0,"data":{"status":"CLAIMED","totalAmount":100.0,"remainingAmount":100.0,"claimedAt","expireAt"}}`。
 * `data.status` 枚举 `ELIGIBLE|CLAIMED|CONFIRMED|CONSUMED`; 非 `ELIGIBLE` 直接返回, 不重复领取。
 * 领取后须立即 `POST /v1/ops/confirm`, 再 `GET delivery` 刷新。
@@ -217,4 +217,6 @@
 ### 传输加密不复刻
 
 * 官方 chat 请求/响应体走 SM4-GCM(ECDH P-256 协商 + 每 chunk 独立加密), 由头 `X-Encrypt-Capable: sm4-gcm` 触发; 失败时明文回退。
+  仅 `/api/v2/chat/completions*` 走加密, 协商端点 `POST {chatDomain}/api/v1/security/key-exchange`(豁免, 不加密)。
+  响应体加密时回 `X-Encrypt-Algo: sm4-gcm`。来源: `resources/app/out/...` @ `vtt=["/api/v2/chat/completions"]`、`Sy={enabled:!0,sm4:{...keyExchangePath:"/api/v1/security/key-exchange"...}}`
 * 本实现走明文分支, 不发 `X-Encrypt-Capable`, 实测明文 POST 正常返回 SSE。
