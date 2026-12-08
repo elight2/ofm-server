@@ -7,6 +7,7 @@ mod login_util;
 mod providers;
 mod server;
 mod tls;
+mod version;
 
 use clap::Parser;
 
@@ -20,7 +21,16 @@ async fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
     let root = cli::root();
 
-    match cli.command.unwrap_or(Command::Serve) {
+    // 每个命令都输出版本号：普通命令打在 stdout 开头；`config` 的 stdout 是
+    // 纯配置文本，版本行走 stderr；服务模式的版本号在启动日志里输出。
+    let command = cli.command.unwrap_or(Command::Serve);
+    match &command {
+        Command::Serve => {}
+        Command::Config => version::print_stderr(),
+        _ => version::print(),
+    }
+
+    match command {
         Command::Serve => cli::serve::run(root).await,
         Command::Login { provider } => cli::login::run(root, &provider).await,
         Command::Claim { provider } => cli::claim::run(root, provider.as_deref()).await,

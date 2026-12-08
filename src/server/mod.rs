@@ -262,7 +262,7 @@ fn gen_id() -> String {
 pub async fn run(state: AppState, config: &Config) -> std::io::Result<()> {
     let addr = config.socket_addr();
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    tracing::info!("ofm-server 监听 http://{addr}");
+    tracing::info!("{} 监听 http://{addr}", crate::version::label());
     axum::serve(listener, router(state))
         .with_graceful_shutdown(shutdown_signal())
         .await

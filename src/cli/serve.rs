@@ -19,6 +19,7 @@ use crate::providers;
 use crate::server::{self, AppState};
 
 pub async fn run(root: PathBuf) -> anyhow::Result<()> {
+    tracing::info!("{} 启动", crate::version::label());
     let config = Config::load(&root)?;
     // 间隔先校验：非法配置在启动时就报错，不进入「服务已起、定时任务没跑」的半状态。
     let claim_interval = config.claim_interval()?;
