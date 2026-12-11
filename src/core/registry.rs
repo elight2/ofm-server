@@ -8,7 +8,7 @@ use super::provider::{ModelInfo, Provider};
 
 /// `/v1/models` 结果的缓存时长。
 ///
-/// 每次请求都真打六家上游既慢又浪费配额，而模型目录变化极少，
+/// 每次请求都真打各家上游既慢又浪费配额，而模型目录变化极少，
 /// 故在进程内缓存一分钟（`ofm-server status` 走的是独立路径，不受影响）。
 const MODELS_TTL: Duration = Duration::from_secs(60);
 
@@ -64,7 +64,7 @@ impl Registry {
 
     /// 聚合全部供应商的模型列表（单个供应商失败不影响整体）。
     ///
-    /// 各家并发拉取（串行时总耗时等于六家之和），结果按 [`MODELS_TTL`] 缓存。
+    /// 各家并发拉取（串行时总耗时等于各家之和），结果按 [`MODELS_TTL`] 缓存。
     pub async fn list_models(&self) -> ModelSnapshot {
         if let Ok(guard) = self.models_cache.lock()
             && let Some((at, cached)) = guard.as_ref()

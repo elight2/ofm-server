@@ -115,7 +115,6 @@ impl Provider for CodeartsProvider {
         chat::stream(&self.chat_client, &cred, &req).await
     }
 
-    /// 签到：遍历 `benefit`/`education`/`examination` 三个渠道（IDE `SLc` 流程）。
     /// 签到：走「限时福利 / 每日签到」的 `/v1/ops/*`（真正的积分签到）。
     ///
     /// 注意与历史实现的区别：旧实现走 benefit-service

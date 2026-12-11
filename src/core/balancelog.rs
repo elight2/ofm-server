@@ -9,12 +9,11 @@
 //! * **签到后**：每次签到（无论成功/跳过/失败）结束后追加一次，捕捉签到前后的
 //!   余额跳动。
 
-use std::io::{BufRead, BufReader, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::core::paths::provider_dir;
+use crate::core::jsonl;
 
 /// 记录文件名（位于 `providers/<id>/` 下，与 `claim.log` 同目录）。
 pub const FILE: &str = "balance.log";
@@ -30,23 +29,11 @@ pub struct Entry {
     pub balance: f64,
 }
 
-fn path(root: &Path, provider: &str) -> PathBuf {
-    provider_dir(root, provider).join(FILE)
-}
-
 /// 读取全部记录（按写入顺序）。文件不存在或无有效行时返回空表。
 pub fn load(root: &Path, provider: &str) -> Vec<Entry> {
-    let path = path(root, provider);
-    let file = match std::fs::File::open(&path) {
-        Ok(f) => f,
-        Err(_) => return Vec::new(),
-    };
-    BufReader::new(file)
-        .lines()
-        .map_while(Result::ok)
-        .filter(|l| !l.trim().is_empty())
-        .filter_map(|l| serde_json::from_str(&l).ok())
-        .collect()
+    jsonl::load_with(&jsonl::path(root, provider, FILE), |l| {
+        serde_json::from_str(l).ok()
+    })
 }
 
 /// 追加一条记录，并将文件裁剪到最近 [`KEEP`] 条。
@@ -54,61 +41,9 @@ pub fn load(root: &Path, provider: &str) -> Vec<Entry> {
 /// 与 [`crate::core::claimlog::append`] 同一套「读全部 + 保留尾部 + 原子替换」，
 /// 写盘失败返回 `Err`，由调用方决定是否忽略。
 pub fn append(root: &Path, provider: &str, entry: Entry) -> std::io::Result<()> {
-    let path = path(root, provider);
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-
-    // 单行 JSON；`Entry` 字段都可序列化，理论上不会失败。
-    let line = serde_json::to_string(&entry).map_err(std::io::Error::other)?;
-    let line = format!("{line}\n");
-
-    // 常态是纯追加：一次 `write` 就够，不做「读全部 → 重写 → fsync → rename」。
-    // 只有超过上限（或上次压缩中途被打断留下多行超量）时，才整体压缩一次。
-    let over = match count_lines(&path) {
-        Ok(n) => n + 1 > KEEP,
-        Err(_) => true,
-    };
-    if !over {
-        let mut f = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&path)?;
-        f.write_all(line.as_bytes())?;
-        return Ok(());
-    }
-
-    let mut entries = load(root, provider);
-    entries.push(entry);
-    if entries.len() > KEEP {
-        let start = entries.len() - KEEP;
-        entries.drain(..start);
-    }
-
-    let mut text = String::new();
-    for e in &entries {
-        if let Ok(l) = serde_json::to_string(e) {
-            text.push_str(&l);
-            text.push('\n');
-        }
-    }
-
-    let tmp = path.with_extension("log.tmp");
-    let mut f = std::fs::File::create(&tmp)?;
-    f.write_all(text.as_bytes())?;
-    f.sync_all()?;
-    crate::core::atomicio::rename(&tmp, &path)?;
-    Ok(())
-}
-
-/// 统计现有行数（文件不存在时为 0）。用于判断是否需要压缩，不解析 JSON。
-fn count_lines(path: &Path) -> std::io::Result<usize> {
-    let file = match std::fs::File::open(path) {
-        Ok(f) => f,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
-        Err(e) => return Err(e),
-    };
-    Ok(BufReader::new(file).lines().count())
+    jsonl::append(root, provider, FILE, KEEP, entry, |l| {
+        serde_json::from_str(l).ok()
+    })
 }
 
 /// 最近一条余额增加（`balance > 紧邻前一条余额`）的记录：`(时间, 前余额, 当前余额)`。
@@ -156,6 +91,7 @@ pub async fn record(provider: &dyn crate::core::provider::Provider, root: &Path)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     fn tmp_root(name: &str) -> PathBuf {
         let dir =

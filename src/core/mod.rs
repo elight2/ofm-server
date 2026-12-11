@@ -9,6 +9,7 @@ pub mod clock;
 pub mod credential;
 pub mod events;
 pub mod http;
+pub mod jsonl;
 pub mod paths;
 pub mod provider;
 pub mod registry;

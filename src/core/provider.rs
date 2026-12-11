@@ -185,8 +185,8 @@ pub trait Provider: Send + Sync {
 
     /// 拉取模型目录并保留错误。供应商只需实现这一个。
     ///
-    /// 五家原本各自写一对完全相同的 `models`/`models_checked`，故把「失败只记
-    /// 警告、返回空表」的策略上收到 trait：新增供应商不会再漏掉那条日志。
+    /// 各家原本各自重写「拉取 + 失败只记警告、返回空表」的逻辑，故上收到 trait：
+    /// 新增供应商不会再漏掉那条日志。
     async fn fetch_models(&self) -> Result<Vec<ModelInfo>, ProviderError>;
 
     /// 模型目录。失败返回空表而非硬错误（`/v1/models` 要能容错聚合）。
@@ -198,11 +198,6 @@ pub trait Provider: Send + Sync {
                 Vec::new()
             }
         }
-    }
-
-    /// 拉取模型目录并保留错误（供 `status` 真实探测接入状态）。
-    async fn models_checked(&self) -> Result<Vec<ModelInfo>, ProviderError> {
-        self.fetch_models().await
     }
 
     /// 凭证到期时间（毫秒时间戳）。不适用或未知时返回 `None`。

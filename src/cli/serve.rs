@@ -13,7 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::config::Config;
-use crate::core::provider::ProviderError;
+use crate::core::provider::{Provider, ProviderError};
 use crate::core::registry::Registry;
 use crate::providers;
 use crate::server::{self, AppState};
@@ -30,14 +30,49 @@ pub async fn run(root: PathBuf) -> anyhow::Result<()> {
 
     let registry = Arc::new(providers::build_registry(&root)?);
 
-    spawn_claim_loops(registry.clone(), claim_interval, root.clone());
+    tracing::info!("自动签到间隔 {}h", hours(claim_interval));
+    let claim_root = root.clone();
+    spawn_per_provider(&registry, claim_interval, false, move |provider| {
+        let root = claim_root.clone();
+        async move {
+            crate::cli::claim::claim_one(&provider, &root).await;
+            true
+        }
+    });
     // 自动刷新开关：关闭时不起循环（间隔已在上面校验过，配置写错仍会报错）。
     if config.auto_refresh {
-        spawn_refresh_loops(registry.clone(), refresh_interval);
+        tracing::info!("登录令牌刷新间隔 {}h", hours(refresh_interval));
+        // 首轮不立即刷新：刚登录的令牌通常还有效，启动即轮换没有必要。
+        spawn_per_provider(&registry, refresh_interval, true, |provider| async move {
+            let id = provider.id();
+            match provider.refresh().await {
+                Ok(msg) => {
+                    tracing::info!("[{id}] {msg}");
+                    true
+                }
+                Err(ProviderError::Unsupported(_)) => {
+                    tracing::debug!("[{id}] 此供应商不支持刷新令牌，停止自动刷新");
+                    false
+                }
+                // 刷新失败只记日志：凭证可能只是暂时过期，下一轮再试。
+                Err(e) => {
+                    tracing::warn!("[{id}] 自动刷新令牌失败: {e}");
+                    true
+                }
+            }
+        });
     } else {
         tracing::info!("自动刷新令牌已关闭（auto_refresh = false）");
     }
-    spawn_balance_loops(registry.clone(), balance_interval, root.clone());
+    tracing::info!("余额记录间隔 {} 分钟", balance_interval.as_secs() / 60);
+    let balance_root = root.clone();
+    spawn_per_provider(&registry, balance_interval, false, move |provider| {
+        let root = balance_root.clone();
+        async move {
+            crate::core::balancelog::record(provider.as_ref(), &root).await;
+            true
+        }
+    });
 
     let state = AppState::new(
         registry,
@@ -70,80 +105,33 @@ fn hours(interval: Duration) -> u64 {
     interval.as_secs() / 3600
 }
 
-/// 给每个供应商起一个**独立计时**的签到循环，间隔统一取全局 `claim_interval`。
+/// 给每个供应商起一个**独立计时**的循环，间隔统一取全局配置。
 ///
-/// 独立计时意味着各供应商互不阻塞：某个账号签到慢或失败，不影响其它供应商的
-/// 节奏。间隔非法时 [`Config::claim_interval`] 已在启动前报错，故这里不再返回错误。
-fn spawn_claim_loops(registry: Arc<Registry>, interval: Duration, root: PathBuf) {
-    tracing::info!("自动签到间隔 {}h", hours(interval));
+/// 独立计时意味着各供应商互不阻塞：某个账号慢或失败，不影响其它供应商的
+/// 节奏。首轮 `tick()` 立即就绪，故默认启动时先跑一轮；`skip_first_tick`
+/// 为 `true` 时先等满一个间隔。`task` 返回 `false` 只结束该供应商的循环。
+fn spawn_per_provider<F, Fut>(
+    registry: &Registry,
+    interval: Duration,
+    skip_first_tick: bool,
+    task: F,
+) where
+    F: Fn(Arc<dyn Provider>) -> Fut + Clone + Send + 'static,
+    Fut: std::future::Future<Output = bool> + Send + 'static,
+{
     for provider in registry.all() {
         let provider = provider.clone();
-        let root = root.clone();
+        let task = task.clone();
         tokio::spawn(async move {
-            // `interval` 首次 `tick()` 立即就绪 ⇒ 启动时先跑一轮。
             let mut ticker = tokio::time::interval(interval);
             ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
+            if skip_first_tick {
                 ticker.tick().await;
-                crate::cli::claim::claim_one(&provider, &root).await;
             }
-        });
-    }
-}
-
-/// 给每个供应商起一个**独立计时**的余额记录循环，间隔统一取全局
-/// `balance_record_interval`（分钟）。
-///
-/// 独立计时，与签到、刷新互不干扰。首轮 `tick()` 立即就绪，故启动时先记录一次
-/// 当前余额，之后每间隔记录一次，长期跑出一条余额曲线，供 `status` 展示
-/// 「最后一次余额增加」。
-///
-/// 间隔非法时 [`Config::balance_record_interval`] 已在启动前报错，故这里不再
-/// 返回错误。
-fn spawn_balance_loops(registry: Arc<Registry>, interval: Duration, root: PathBuf) {
-    tracing::info!("余额记录间隔 {} 分钟", interval.as_secs() / 60);
-    for provider in registry.all() {
-        let provider = provider.clone();
-        let root = root.clone();
-        tokio::spawn(async move {
-            let mut ticker = tokio::time::interval(interval);
-            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
                 ticker.tick().await;
-                crate::core::balancelog::record(provider.as_ref(), &root).await;
-            }
-        });
-    }
-}
-
-/// 给每个供应商起一个**独立计时**的令牌刷新循环，间隔统一取全局
-/// `refresh_interval`。
-///
-/// 首轮**不**立即刷新：签到需要在启动时先跑一轮（今日可能还没签），但令牌
-/// 刚登录时通常还有效，启动即强制轮换没有必要。故先等满一个间隔再刷新。
-///
-/// 不支持自动刷新的供应商（[`ProviderError::Unsupported`]）打一条
-/// debug 后结束自己的循环，不影响其它供应商。
-fn spawn_refresh_loops(registry: Arc<Registry>, interval: Duration) {
-    tracing::info!("登录令牌刷新间隔 {}h", hours(interval));
-    for provider in registry.all() {
-        let id = provider.id();
-        let provider = provider.clone();
-        tokio::spawn(async move {
-            let mut ticker = tokio::time::interval(interval);
-            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            // 跳过首次立即就绪的 tick，等满一个间隔再刷新。
-            ticker.tick().await;
-            loop {
-                ticker.tick().await;
-                match provider.refresh().await {
-                    Ok(msg) => tracing::info!("[{id}] {msg}"),
-                    Err(ProviderError::Unsupported(_)) => {
-                        tracing::debug!("[{id}] 此供应商不支持刷新令牌，停止自动刷新");
-                        return;
-                    }
-                    // 刷新失败只记日志：凭证可能只是暂时过期，下一轮再试。
-                    Err(e) => tracing::warn!("[{id}] 自动刷新令牌失败: {e}"),
+                if !task(provider.clone()).await {
+                    return;
                 }
             }
         });

@@ -118,6 +118,7 @@ impl Provider for WorkBuddyProvider {
 
     /// 刷新登录令牌。
     async fn refresh(&self) -> Result<String, ProviderError> {
+        let _guard = self.refresh_lock.lock().await;
         let cred = self.credential()?;
         let new = refresh::refresh(&self.client, &cred)
             .await

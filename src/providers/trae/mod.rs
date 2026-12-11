@@ -352,6 +352,7 @@ impl Provider for TraeProvider {
 
     /// 主动刷新令牌（`ofm-server refresh trae`）。
     async fn refresh(&self) -> Result<String, ProviderError> {
+        let _guard = self.refresh_lock.lock().await;
         let cred = self.credential()?;
         let new = Self::renew(&self.client, &self.root, cred).await?;
         Ok(match new.token_expire_at {

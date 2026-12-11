@@ -52,7 +52,7 @@ pub enum CredentialError {
 
 /// 取凭证；文件不存在时给出「请先登录」的统一提示。
 ///
-/// 五家供应商原本各写一份完全相同的 `credential()`，提示文案也一字不差，
+/// 各家供应商原本各写一份完全相同的 `credential()`，提示文案也一字不差，
 /// 故上提到这里。
 pub fn require<T: DeserializeOwned + Clone + Send + Sync + 'static>(
     root: &Path,
@@ -70,7 +70,7 @@ pub fn require<T: DeserializeOwned + Clone + Send + Sync + 'static>(
 
 /// 双检锁续期：过期才续，续期前后各读一次（并发下可能已被别人换过）。
 ///
-/// 五家的「读凭证 → 判过期 → 加锁 → 重读 → 判过期 → 换令牌 → 落盘」结构同构，
+/// 各家的「读凭证 → 判过期 → 加锁 → 重读 → 判过期 → 换令牌 → 落盘」结构同构，
 /// 只有「怎么判过期」「怎么换」不同，故由调用方给两个闭包。
 /// `renew` 拿到的是**刚重读的那份**凭证（按值传入，可直接取 refresh_token）。
 pub async fn renew_if_expired<T, E, R, Fut>(

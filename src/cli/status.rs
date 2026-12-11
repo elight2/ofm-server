@@ -48,7 +48,7 @@ pub async fn run(root: std::path::PathBuf, provider_id: &str) -> anyhow::Result<
 
     if provider_id == ALL {
         // 先并发拉齐各家的余额与到期信息，再按注册顺序打印：
-        // 串行时总耗时是六家之和，而打印顺序必须稳定（对外输出不能变）。
+        // 串行时总耗时是各家之和，而打印顺序必须稳定（对外输出不能变）。
         let ids: Vec<&'static str> = registry.all().map(|p| p.id()).collect();
         let details: Vec<(String, String)> = futures_util::future::join_all(
             registry
@@ -71,7 +71,7 @@ pub async fn run(root: std::path::PathBuf, provider_id: &str) -> anyhow::Result<
         .with_context(|| format!("未知供应商 `{provider_id}`"))?;
 
     // 状态：真实拉一次模型目录，成功即可用。
-    let models = provider.models_checked().await;
+    let models = provider.fetch_models().await;
     match &models {
         Ok(_) => println!("状态: 正常"),
         Err(_) => println!("状态: 未接入"),
@@ -104,7 +104,7 @@ pub async fn run(root: std::path::PathBuf, provider_id: &str) -> anyhow::Result<
 
 /// `status all` 的单供应商简要信息：标题行 + 登录状态/凭证到期/余额 + 最后两条。
 ///
-/// 不拉模型目录（`all` 仅要求简要信息；串行拉六家目录太慢）。
+/// 不拉模型目录（`all` 仅要求简要信息；串行拉各家目录太慢）。
 /// 登录状态看凭证文件是否存在（不联网），不依赖 `credential_expire_at`
 /// ——部分供应商没有到期字段，`None` 同时表示「未知」而非「未登录」。
 fn print_brief(root: &std::path::Path, id: &str, expire: &str, balance: &str) {

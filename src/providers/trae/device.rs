@@ -80,10 +80,6 @@ impl Device {
 pub enum DeviceError {
     #[error("设备密钥处理失败: {0}")]
     Key(String),
-    /// 随机源不可用时的专用错误。当前回退到主机名派生，暂无构造点。
-    #[allow(dead_code)]
-    #[error("系统随机数不可用: {0}")]
-    Rng(String),
 }
 
 fn machine_seed() -> String {

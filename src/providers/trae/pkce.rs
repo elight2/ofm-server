@@ -6,16 +6,7 @@ const VERIFIER_LEN: usize = 64;
 /// 生成 `code_verifier`：43..128 位 base64url 字符集。
 pub fn new_verifier() -> String {
     let mut buf = vec![0u8; VERIFIER_LEN];
-    // getrandom 失败时降级为时间派生（仍能完成登录，仅随机性下降）。
-    if getrandom::fill(&mut buf).is_err() {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        for (i, b) in buf.iter_mut().enumerate() {
-            *b = ((nanos >> (i % 16 * 8)) as u8) ^ (i as u8);
-        }
-    }
+    getrandom::fill(&mut buf).expect("获取随机数失败");
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&buf)
 }
 

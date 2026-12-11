@@ -105,7 +105,7 @@ fn reasoning_of(delta: &Value) -> Option<&str> {
         .and_then(|x| x.as_str())
 }
 
-/// 帧内 `error` 对象 → 上游错误。三家的兜底形态一致，分类交给 `classify`。
+/// 帧内 `error` 对象 → 上游错误。各家兜底形态一致，分类交给 `classify`。
 pub fn error_object(v: &Value, classify: impl Fn(&Value) -> ErrorKind) -> Option<UpstreamError> {
     let err = v.get("error")?;
     Some(UpstreamError {

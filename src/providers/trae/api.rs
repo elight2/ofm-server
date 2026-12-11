@@ -10,9 +10,6 @@ use serde::de::DeserializeOwned;
 pub const HOST_API5: &str = "https://api5-normal.mchost.guru";
 pub const HOST_WEB: &str = "https://api.trae.cn";
 pub const HOST_CONSOLE: &str = "https://www.trae.cn";
-/// 图片/视频真实上传主机（抓包仅由 session_key 得知名，本实现不走该链路）。
-#[allow(dead_code)]
-pub const HOST_ICUBE: &str = "https://api.trae.com.cn";
 
 pub const CLIENT_ID: &str = "ono9krqynydwx5";
 pub const APP_VERSION: &str = "3.4.30";
@@ -204,10 +201,6 @@ impl DeviceInfo {
 pub fn os_name() -> String {
     std::env::consts::OS.to_string()
 }
-
-/// 签到等接口用的 `ReqSource`。
-#[allow(dead_code)]
-pub const REQ_SOURCE: &str = "IDE";
 
 /// 共享的 HTTP 客户端（连接复用）。
 ///

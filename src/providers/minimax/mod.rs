@@ -64,22 +64,15 @@ impl MinimaxProvider {
 
     /// 取可用 token；进入刷新窗口则先续期（§2）。
     async fn access_token(&self) -> Result<String, ProviderError> {
-        let cred = self.credential()?;
-        if !cred.needs_refresh() {
-            return Ok(cred.access_token);
-        }
-
-        let _guard = self.refresh_lock.lock().await;
-        // 加锁后重读：可能已被其它任务刷新。
-        let cred = self.credential()?;
-        if !cred.needs_refresh() {
-            return Ok(cred.access_token);
-        }
-
-        tracing::info!("[{ID}] token 即将过期，正在续期");
-        let new = self.refresh_locked(&cred).await?;
-        tracing::info!("[{ID}] 续期成功");
-        Ok(new.access_token)
+        let cred = crate::core::credential::renew_if_expired(
+            &self.root,
+            ID,
+            &self.refresh_lock,
+            |c: &Credential| c.needs_refresh(),
+            |c: Credential| async move { self.refresh_locked(&c).await },
+        )
+        .await?;
+        Ok(cred.access_token)
     }
 
     /// 用 `refresh_token` 换新令牌并落盘（§2）。调用方须持有 `refresh_lock`。

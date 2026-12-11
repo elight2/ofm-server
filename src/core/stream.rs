@@ -15,7 +15,7 @@ use super::sse::{SseDecoder, SseEvent};
 
 /// 上游 `finish_reason` → [`FinishReason`]。
 ///
-/// 三家 OpenAI 兼容上游（codearts/workbuddy 等）取值一致，故只此一份；
+/// 各家 OpenAI 兼容上游（codearts/workbuddy 等）取值一致，故只此一份；
 /// 多接受连字符写法（`tool-calls`/`content-filter`），少数网关会这样给。
 pub fn map_finish(s: &str) -> FinishReason {
     match s {
