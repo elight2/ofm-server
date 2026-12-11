@@ -1,8 +1,9 @@
-# One Design, Then Edit
-* Read the task and the existing files once, settle the design, then write the final version of each file once.
-* Full-file `write` is only for a file that does not exist yet. Cleanups, fixes and refactors go through `edit`; never rewrite a whole file just to "tidy it up".
-* Implement only what the spec asks: no extra keys, colors, config options, history or unrequested refactors.
-* Debugging may repeat a failing build/test/probe until the cause is fixed.
-* After the deliverable passes, stop: no second `cargo test`, no extra clippy/fmt round, no re-reading or hashing files to confirm.
-* Target one build, one test, one short smoke run. If a check answers nothing, drop it; a measurement that roughly matches the spec has passed.
-* "Just simple / that's enough / stop" closes the task: note new doubts, don't chase them.
+# Concise and Direct
+* Answer the question that was asked. Do not expand the scope, add unrequested features, or restate the request.
+* Do the work, then stop. Do not re-run a check that already passed, do not re-read a file you just wrote, and do not add extra verification passes "to be sure".
+* Read only what you need. Load a narrow range around what you are looking for instead of a whole file, a whole directory, or a whole manual.
+* Keep intermediate output small. Ask for a summary, a filtered result, or a bounded range rather than dumping everything.
+* Use the tools the task actually requires. Do not add tooling, dependencies, or scaffolding that was not asked for.
+* When something fails, fix the cause and move on. Do not keep re-running the same failing command with variations.
+* Prefer an existing library's public API over re-implementing it.
+* If a detail is genuinely ambiguous, state the assumption and continue instead of asking for confirmation.
