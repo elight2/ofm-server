@@ -1,10 +1,10 @@
 //! `ofm-server status <供应商id|all>`：读取供应商当前信息。
 //!
-//! 写 `all` 时输出全部供应商的**简要信息**，每个供应商一段（以 `===== id =====`
-//! 开头，段间空一行），不列模型，也不拉模型目录：
+//! 写 `all` 时输出全部供应商的**简要信息**，每个供应商一段（以供应商 id 开头，
+//! 段间空一行），不列模型，也不拉模型目录：
 //!
 //! ```text
-//! ===== trae =====
+//! trae
 //! 登录状态: 已登录
 //! 登录凭证到期时间: 2026-11-18 02:19:34
 //! 余额: 8437.46
@@ -108,7 +108,7 @@ pub async fn run(root: std::path::PathBuf, provider_id: &str) -> anyhow::Result<
 /// 登录状态看凭证文件是否存在（不联网），不依赖 `credential_expire_at`
 /// ——部分供应商没有到期字段，`None` 同时表示「未知」而非「未登录」。
 fn print_brief(root: &std::path::Path, id: &str, expire: &str, balance: &str) {
-    println!("===== {id} =====");
+    println!("{id}");
     let logged_in = crate::core::paths::credential_path(root, id).is_file();
     println!("登录状态: {}", if logged_in { "已登录" } else { "未登录" });
     println!("登录凭证到期时间: {expire}");

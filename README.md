@@ -23,6 +23,7 @@
 * `ofm-server refresh 供应商id(写all刷新全部)`: 刷新供应商登录令牌
 * `ofm-server clear log`: 清空所有log文件
 * `ofm-server clear credential`: 清空所有credential文件(慎用, 需要全部重新登录!)
+* `ofm-server help`: 命令帮助(-h --help也可)
 
 ### 客户端插件
 * 用于把本项目集成到不同客户端

@@ -33,7 +33,6 @@ pub fn root() -> std::path::PathBuf {
 #[derive(Debug, Parser)]
 #[command(
     name = "ofm-server",
-    version,
     about = "聚合多家 LLM 免费额度，对外提供 OpenAI 兼容 API"
 )]
 pub struct Cli {

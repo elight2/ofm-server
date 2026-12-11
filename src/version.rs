@@ -7,7 +7,7 @@
 /// 版本号，例如 `1.0.1`。
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// `ofm-server <版本>`，用于服务启动日志与各命令输出。
+/// `ofm-server <版本>`，用于各命令输出开头。
 pub fn label() -> String {
     format!("ofm-server {VERSION}")
 }
@@ -15,8 +15,7 @@ pub fn label() -> String {
 /// 在命令输出开头打印版本行。
 ///
 /// 立即 flush：stdout 重定向到文件时是块缓冲，不 flush 会让版本行跑到
-/// 后续 `tracing` 日志之后。`clap` 的 `--version` 由 `#[command(version)]`
-/// 单独处理，不经过这里。
+/// 后续 `tracing` 日志之后。
 pub fn print() {
     use std::io::Write;
     let mut out = std::io::stdout().lock();
