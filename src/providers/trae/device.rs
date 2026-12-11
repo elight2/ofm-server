@@ -224,6 +224,75 @@ pub fn cpu_model() -> String {
     CACHE.get_or_init(read_cpu_model).clone()
 }
 
+/// CPU 厂商（进程内缓存，理由同 [`os_version`]）。
+///
+/// 官方客户端 `hst()` 从 CPU 型号串解析厂商（`Intel`/`AMD`/`Apple`/…），
+/// 对话请求头 `x-device-cpu` 用的就是这个厂商值（登录 `DeviceCPU` 用的是去掉
+/// `@` 后的品牌串，两者不同）。
+pub fn cpu_manufacturer() -> String {
+    static CACHE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    CACHE
+        .get_or_init(|| read_cpu_manufacturer(&cpu_model()))
+        .clone()
+}
+
+fn read_cpu_manufacturer(model: &str) -> String {
+    let e = model.to_lowercase();
+    let m = if e.contains("intel")
+        || e.starts_with("core")
+        || e.starts_with("pentium")
+        || e.starts_with("celeron")
+        || e.starts_with("xeon")
+        || e.starts_with("atom")
+        || e.starts_with("itanium")
+        || e.starts_with("quark")
+        || e.starts_with("westmere")
+    {
+        "Intel"
+    } else if e.contains("amd")
+        || e.starts_with("ryzen")
+        || e.starts_with("threadripper")
+        || e.starts_with("epyc")
+        || e.starts_with("athlon")
+        || e.starts_with("phenom")
+    {
+        "AMD"
+    } else if e.contains("apple") {
+        "Apple"
+    } else if e.contains("snapdragon") {
+        "Snapdragon"
+    } else if e.contains("qemu") || e.contains("tcg") {
+        "QEMU"
+    } else if e.contains("kvm") {
+        "KVM"
+    } else if e.contains("vmware") {
+        "VMware"
+    } else if e.contains("xen") {
+        "Xen Hypervisor"
+    } else if e.contains("hygon") {
+        "Hygon"
+    } else if e.contains("zhaoxin") {
+        "ZHAOXIN"
+    } else if e.contains("thead") {
+        "T-Head"
+    } else if e.contains("kylinsec") {
+        "KylinSec"
+    } else if e.contains("montage") {
+        "Montage"
+    } else if e.contains("loongarch") {
+        "LoongArch"
+    } else if e.contains("centaur") {
+        "WinChip/Via"
+    } else if e.contains("sifive") {
+        "SiFive"
+    } else if e.contains("andestech") {
+        "Andes Technology"
+    } else {
+        "Unknown"
+    };
+    m.to_string()
+}
+
 fn read_cpu_model() -> String {
     #[cfg(windows)]
     {
@@ -255,6 +324,19 @@ fn read_cpu_model() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cpu_厂商解析与官方_hst_一致() {
+        // 与官方客户端 `hst()` 的厂商分支对齐（见 provider-info/trae.md「对话」）。
+        assert_eq!(read_cpu_manufacturer("Intel(R) Core(TM) i5-11400"), "Intel");
+        assert_eq!(read_cpu_manufacturer("AMD Ryzen 7 5800X"), "AMD");
+        assert_eq!(read_cpu_manufacturer("Apple M2 Pro"), "Apple");
+        assert_eq!(read_cpu_manufacturer("QEMU Virtual CPU"), "QEMU");
+        assert_eq!(read_cpu_manufacturer("Common KVM processor"), "KVM");
+        assert_eq!(read_cpu_manufacturer("LoongArch 3A5000"), "LoongArch");
+        assert_eq!(read_cpu_manufacturer("Pentium III"), "Intel");
+        assert_eq!(read_cpu_manufacturer("unknown foo"), "Unknown");
+    }
 
     #[test]
     fn device_roundtrip() {

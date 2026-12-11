@@ -12,6 +12,8 @@
   `product.json` → `version=1.107.1`、`appVersion=3.4.30`、`tronBuildVersion=2.3.113839`、`traeVersionCode=20250325`。
   协议要点再由字符串锚点(`llm_utils_chat`/`batch_get_detail_param`/`getClientHeaders`)配合 mitmproxy 抓包确认。
 * 最新版客户端获取方式: 版本查询 `GET https://api.trae.cn/icube/api/v1/native/version/trae/cn/latest` → `data.manifest.win32.versions[region=cn]`(含 `version` + `url`), 最新查询返回 `version=3.4.30` / `2.3.113839`, 与下文常量一致(2026-12-08); 当前 Windows x64 直链 `https://lf-cdn.trae.com.cn/obj/trae-com-cn/pkg/app/releases/stable/2.3.113839/win32/TRAE_CN-Setup-x64.exe`
+  ⚠️ 2026-12-11 复核: 版本查询已返回 `version=3.4.32` / `2.3.115364`(客户端更新), 但 version-code
+  `20261124` 仍有效(对话实测可用), 版本常量暂未跟进(新 version-code 需重新抓 Windows 客户端才能拿到)。
 * 版本常量(两个 version-code 易变): `app_version` = `ide_version`(请求头) = `3.4.30`;
   登录/刷新 body 的 `IDEVersion` 也传 `3.4.30`; `buildVersion` = `2.3.113839`。
   两个 version-code = `20261124`(见「对话」)。来源: 抓包(最新版 Windows 客户端) + 版本查询接口
@@ -86,9 +88,13 @@
   ⚠️ version-code 是**模型目录与新模型可用的闸门**(实测): 传 `20260212` 只回 6 个旧模型,
   且 `deepseek-v4.1-flash` 对话报 `4001`; 传 `20261124` 回完整 21 个(17 普通 + 4 VIP)且对话正常。
   要随客户端版本一起更新这两个值, **不要只改其中一个**。
-* `x-device-type` = `windows`、`x-os-version` = `Windows 11 IoT Enterprise LTSC 2024`、
-  `x-device-cpu` = `Intel`(照抄官方 Windows 客户端固定值; 这三个是**非绑定平台字符串**,
-  不随运行系统变化, 与请求指纹相关)。`machine_id`/`device_id` 仍用凭证里的登录绑定值,
+* `x-device-type`、`x-os-version`、`x-device-cpu`(设备指纹三头): **必须取运行时真实值**,
+  与登录上报的设备信息同源(`x-device-type` = 当前系统 `linux`/`windows`/`mac`,
+  `x-os-version` = `/etc/os-release` 的 `PRETTY_NAME` 或 Windows 注册表 ProductName,
+  `x-device-cpu` = CPU 厂商 `Intel`/`AMD`/…, 由官方客户端 `hst()` 同算法从 CPU 型号解析)。
+  ⚠️ 曾误改为硬编码 Windows 值(`windows`/`Windows 11 IoT Enterprise LTSC 2024`/`Intel`),
+  与 Linux 登录的设备绑定冲突, 对话被上游按限流拒绝(`event:error code:4011`, 即 429);
+  改回运行时真实值后恢复。`machine_id`/`device_id` 仍用凭证里的登录绑定值,
   **绝不能照抄抓包值**(会与 JWT 设备绑定校验冲突)。
 * 官方固定头(方案1补齐, 与明文分支兼容): `x-ide-version-type: stable`、`package-type: stable_cn`、
   `app-version: 3.4.30`、`x-user-region: CN`、`x-device-brand: 20216`(= slardarAid)、`x-harness: 1`。

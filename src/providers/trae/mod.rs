@@ -28,9 +28,8 @@ use crate::core::events::EventStream;
 use crate::core::provider::{ChatRequest, ClaimReport, ModelInfo, Provider, ProviderError};
 
 use api::{
-    APP_VERSION, APP_VERSION_CODE, DEVICE_BRAND, DEVICE_CPU_WINDOWS, DEVICE_TYPE_WINDOWS,
-    HOST_API5, HttpError, IDE_VERSION_CODE, IDE_VERSION_TYPE, OS_VERSION_WINDOWS, PACKAGE_TYPE,
-    UA_TTNET, UA_VSCODE, USER_REGION,
+    APP_VERSION, APP_VERSION_CODE, DEVICE_BRAND, HOST_API5, HttpError, IDE_VERSION_CODE,
+    IDE_VERSION_TYPE, PACKAGE_TYPE, UA_TTNET, UA_VSCODE, USER_REGION,
 };
 use credential::Credential;
 
@@ -103,7 +102,7 @@ impl TraeProvider {
             // 且新模型对话报 4001；20261124(最新客户端) 回完整 21 个(17 普通 + 4 VIP)。
             // 实测见 provider-info/trae.md「对话」。
             ("x-ide-version-code", IDE_VERSION_CODE.to_string()),
-            // 以下 6 个是官方 Windows 客户端固定头（方案1 补齐，贴近官方请求指纹）。
+            // 以下 4 个是官方客户端固定头（方案1 补齐，贴近官方请求指纹）。
             ("x-ide-version-type", IDE_VERSION_TYPE.to_string()),
             ("package-type", PACKAGE_TYPE.to_string()),
             ("app-version", APP_VERSION.to_string()),
@@ -113,10 +112,12 @@ impl TraeProvider {
             // 凭证绑定的 machine_id/device_id 保持原样，不能照抄抓包值（会掉登录）。
             ("x-machine-id", cred.machine_id.clone()),
             ("x-device-id", cred.device_id.clone()),
-            // 非绑定的平台字符串：固定取官方 Windows 客户端值，不读当前系统。
-            ("x-device-cpu", DEVICE_CPU_WINDOWS.to_string()),
-            ("x-device-type", DEVICE_TYPE_WINDOWS.to_string()),
-            ("x-os-version", OS_VERSION_WINDOWS.to_string()),
+            // 设备指纹三头必须与登录绑定的本机一致：硬编码 Windows 值会与 Linux
+            // 登录的设备绑定冲突，被上游按限流拒绝（event:error 4011）。
+            // 这里取运行时的真实值（与 `auth` 登录上报、`checkin` 同源）。
+            ("x-device-cpu", device::cpu_manufacturer()),
+            ("x-device-type", std::env::consts::OS.to_string()),
+            ("x-os-version", device::os_version()),
             // 模型目录接口靠这个头做准入：缺失时 HTTP 200 但每个 function 都回
             // `error_code 2001 ... not found`（见 provider-info/trae.md「模型列表」）。
             // 对话接口同一值放 body `app_id`，两处都要与官方客户端一致。
