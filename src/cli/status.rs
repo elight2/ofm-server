@@ -15,12 +15,12 @@
 //! 单个供应商的输出格式（固定顺序）：
 //!
 //! ```text
-//! 状态: 正常(2个模型)        或  状态: 未接入
+//! 状态: 正常                   或  状态: 未接入
 //! 登录凭证到期时间: 2026-11-18 02:19:34
 //! 余额: 8437.46
 //! 最后一次余额增加: 2026-11-17 14:40:57 (10680.00 + 54.00 = 10734.00)
 //! 最后成功签到: 2026-11-18 02:19:34
-//! 模型列表:
+//! 模型(2个):
 //! minimax/MiniMax-M3.1-Flash
 //! ```
 //!
@@ -73,7 +73,7 @@ pub async fn run(root: std::path::PathBuf, provider_id: &str) -> anyhow::Result<
     // 状态：真实拉一次模型目录，成功即可用。
     let models = provider.models_checked().await;
     match &models {
-        Ok(list) => println!("状态: 正常({}个模型)", list.len()),
+        Ok(_) => println!("状态: 正常"),
         Err(_) => println!("状态: 未接入"),
     }
 
@@ -87,16 +87,16 @@ pub async fn run(root: std::path::PathBuf, provider_id: &str) -> anyhow::Result<
     println!("{}", last_increase_text(&root, provider_id));
     println!("{}", last_claim_success_text(&root, provider_id));
 
-    // 模型列表：一行一个，格式与 `/v1/models` 的 id 一致。
+    // 模型：一行一个，格式与 `/v1/models` 的 id 一致。
     match models {
         Ok(list) if !list.is_empty() => {
-            println!("模型列表:");
+            println!("模型({}个):", list.len());
             for m in list {
                 println!("{provider_id}/{}{}", m.model, rate_suffix(m.rate));
             }
         }
-        Ok(_) => println!("模型列表: 无"),
-        Err(e) => println!("模型列表: 获取失败（{e}）"),
+        Ok(_) => println!("模型(0个):"),
+        Err(e) => println!("模型: 获取失败（{e}）"),
     }
 
     Ok(())
@@ -108,7 +108,7 @@ pub async fn run(root: std::path::PathBuf, provider_id: &str) -> anyhow::Result<
 /// 登录状态看凭证文件是否存在（不联网），不依赖 `credential_expire_at`
 /// ——部分供应商没有到期字段，`None` 同时表示「未知」而非「未登录」。
 fn print_brief(root: &std::path::Path, id: &str, expire: &str, balance: &str) {
-    println!("{id}");
+    println!("[{id}]");
     let logged_in = crate::core::paths::credential_path(root, id).is_file();
     println!("登录状态: {}", if logged_in { "已登录" } else { "未登录" });
     println!("登录凭证到期时间: {expire}");
