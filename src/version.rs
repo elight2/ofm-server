@@ -7,9 +7,9 @@
 /// 版本号，例如 `1.0.1`。
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// `ofm-server <版本>`，用于各命令输出开头。
+/// `ofm-server v<版本>`，用于各命令输出开头。
 pub fn label() -> String {
-    format!("ofm-server {VERSION}")
+    format!("ofm-server v{VERSION}")
 }
 
 /// 在命令输出开头打印版本行。

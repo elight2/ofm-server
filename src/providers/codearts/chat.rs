@@ -228,10 +228,6 @@ pub async fn stream(
     let url = format!("{SNAP_GATEWAY}{CHAT_PATH}");
     for attempt in 0..=QUEUE_MAX_ATTEMPTS {
         if attempt > 0 {
-            tracing::warn!(
-                "[codearts] 并发会话已满（TM.00001041），{}s 后重试（{attempt}/{QUEUE_MAX_ATTEMPTS}）",
-                QUEUE_RETRY_SECS
-            );
             tokio::time::sleep(std::time::Duration::from_secs(QUEUE_RETRY_SECS)).await;
         }
 

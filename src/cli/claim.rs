@@ -9,7 +9,8 @@
 //!
 //! 每次签到（领取/已领/未开通/失败）都写一条 `providers/<id>/claim.log` 记录。
 //!
-//! 记录内容用英文（`success` / `skipped: ...` / `failed: ...`），控制台输出用中文。
+//! 记录内容用英文（`success` / `skipped: ...` / `failed: ...`）；控制台输出极简，
+//! 只报「领没领到、加了多少积分」：`签到: 已签到, 跳过` / `签到: 积分+xxx`。
 
 use std::path::Path;
 use std::sync::Arc;
@@ -52,12 +53,14 @@ pub async fn claim_one(provider: &Arc<dyn Provider>, root: &Path) {
         let id = provider.id();
         let (code, reason, detail, balance, delta) = match provider.claim().await {
             Ok(report) => {
-                // `skipped` 覆盖两种「本次没领到」：今日已领、渠道未开通；
-                // 具体原因在明细里，不要一概记成「成功」。
+                // 控制台极简输出：跳过报原因，成功报积分增量（无增量时只报完成）。
+                // 其余细节（第几天、连续天数等）只进英文记录，不上控制台。
                 if report.skipped() {
-                    tracing::info!("[{id}] 签到跳过: {}", report.message_zh());
+                    tracing::info!("[{id}] 签到: {}, 跳过", report.outcome.skip_zh());
+                } else if let Some(d) = report.credits_delta {
+                    tracing::info!("[{id}] 签到: 积分+{}", crate::core::fmt_num(d));
                 } else {
-                    tracing::info!("[{id}] 签到完成: {}", report.message_zh());
+                    tracing::info!("[{id}] 签到: 完成");
                 }
                 let o = &report.outcome;
                 (

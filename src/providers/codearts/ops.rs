@@ -534,9 +534,9 @@ mod tests {
         )
         .unwrap();
         let o = skip_outcome(&items);
-        assert!(o.result_zh().contains("今日已签到"), "{}", o.result_zh());
-        assert_eq!(o.code_en(), "skipped");
         assert_eq!(o.skip_reason_en(), Some("already claimed"));
+        assert_eq!(o.skip_zh(), "已签到");
+        assert_eq!(o.code_en(), "skipped");
     }
 
     /// 没有签到活动时退化为「待领/待用」说明。
@@ -550,7 +550,7 @@ mod tests {
         let o = skip_outcome(&items);
         assert_eq!(o.code_en(), "skipped");
         assert_eq!(o.skip_reason_en(), Some("no benefit available"));
-        assert_eq!(o.result_zh(), "今日无可领取福利");
+        assert_eq!(o.skip_zh(), "今日无可领取福利");
     }
 
     /// statistics 里取 `usageTotalPackageCredit`，换算成剩余量。

@@ -158,11 +158,6 @@ impl ClaimReport {
     pub fn skipped(&self) -> bool {
         self.outcome.code.is_skipped()
     }
-
-    /// 展示用的一句话（中文）。
-    pub fn message_zh(&self) -> String {
-        self.outcome.message_zh()
-    }
 }
 
 #[derive(Debug, thiserror::Error)]
