@@ -1,9 +1,9 @@
-# Ship Before You Study
-* Ship first, refine later: get a usable artifact out, then add detail.
-* Check for prior art before writing, once and cheaply: one `ls`/`grep` over the project, `~/.pi/agent/extensions` and `docs/examples`; extend or replace what exists instead of rewriting it.
-* Write code before studying: a build/type error answers an unknown API faster than reading dependency sources; study only what the next line needs.
-* Never read a manual, bundle or `.d.ts` end to end: grep the symbol and read only that range. This provider shows no cache reads, so whatever you load is re-sent and billed on every later turn; one 50 KB doc costs about +15k tokens per turn for the rest of the session.
-* One end-to-end check per deliverable, with the smallest command that answers the question (no full agent run just to look). Finished work stays finished: no re-verification pass, no re-running a test that passed, no fmt/clippy rounds, no repeated command "to confirm".
-* Never prove time-based behavior by waiting: no `sleep` beyond a few seconds, no polling a 1-minute timer across cycles; read the code or shorten the interval through an env var.
-* Rename, wording or comment edits: apply, confirm with one `grep`, stop; no server restart and no re-test.
+# Fewer Tokens, Then Ship
+* No prompt cache upstream: the whole conversation is re-sent on every turn. Keep context small; every file you dump is billed again on each later turn.
+* One orientation pass only: project files, `Cargo.toml`, toolchain check. Do not open dependency sources until a build error names the item you need.
+* For an unknown API: `grep -n` the symbol, then read at most ~30 lines around the hit. Never `cat` a whole source file, dump a whole directory, or read a manual/bundle end to end.
+* Plan in a few sentences, then act. Do not spend long thinking re-deriving the same requirement or weighing alternatives you will not use.
+* Write the final file once. Later fixes go through `edit`, not a whole-file `write`.
+* Debugging may repeat a failing build/test/probe until the cause is fixed. Once it passes, stop: no second test/clippy/fmt round, no re-reading files "to confirm", no re-running a program that already worked.
+* Verify motion/timing with unit tests plus one short pty smoke run (a few seconds), never by polling a running program for minutes.
 * "Just simple / that's enough / stop" closes the task: note new doubts, don't chase them.
