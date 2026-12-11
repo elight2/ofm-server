@@ -32,9 +32,14 @@
 * **被测程序的运行目录必须是./testdata/, 禁止在项目根目录运行**
 
 ## 构建测试
+
+### Linux
 * 执行`cargo fmt && cargo clippy --all-targets -- -D warnings && cargo build --release`
 * 在`testdata`中程序正常启动
-* Windows版本测试: 使用用户的默认wine prefix尝试启动Windows版程序, 启动成功即可
+
+### Windows
+* 按照[readme](./README.md)里写的Windows编译命令构建
+* 使用用户的默认wine prefix尝试启动Windows版程序, 启动成功即可
 
 ## 功能测试
 * 按照[维护标准](./AGENT_MAINTAIN.md)对供应商的其中一个模型进行基本测试
