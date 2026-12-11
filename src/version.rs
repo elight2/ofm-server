@@ -4,7 +4,7 @@
 //! `CARGO_PKG_VERSION`）。各子命令与服务模式启动日志都用这里输出，
 //! 避免多处硬编码版本号而互相不一致。
 
-/// 版本号，例如 `1.0.1`。
+/// 版本号，例如 `1.0.2`。
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// `ofm-server v<版本>`，用于各命令输出开头。
