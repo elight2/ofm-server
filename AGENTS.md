@@ -37,4 +37,4 @@
 * Windows版本测试: 使用用户的默认wine prefix尝试启动Windows版程序, 启动成功即可
 
 ## 功能测试
-* 按照[维护标准](./MAINTAIN.md)对供应商的其中一个模型进行基本测试
+* 按照[维护标准](./AGENT_MAINTAIN.md)对供应商的其中一个模型进行基本测试
