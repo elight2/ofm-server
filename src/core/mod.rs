@@ -45,7 +45,7 @@ pub fn fmt_rfc3339(s: &str) -> String {
 
 /// 秒时间戳 → 与 [`fmt_ms`] 同格式（UTC）。
 ///
-/// raccoon 的到期时间以秒给出，格式化结果需与毫秒口径完全一致。
+/// 上游的到期时间有的是秒给出，格式化结果需与毫秒口径完全一致。
 pub fn fmt_secs(secs: i64) -> String {
     use time::OffsetDateTime;
     match OffsetDateTime::from_unix_timestamp(secs) {

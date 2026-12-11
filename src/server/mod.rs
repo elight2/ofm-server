@@ -298,8 +298,8 @@ mod tests {
     fn 下游模型id不含倍率后缀() {
         assert_eq!(downstream_model_id("trae", "glm-5.2"), "trae/glm-5.2");
         assert_eq!(
-            downstream_model_id("raccoon", "sn-glm-5-3"),
-            "raccoon/sn-glm-5-3"
+            downstream_model_id("codearts", "claude-sonnet"),
+            "codearts/claude-sonnet"
         );
     }
 

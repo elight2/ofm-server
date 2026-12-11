@@ -1,7 +1,7 @@
 //! HTTP 客户端构造与错误体读取。
 //!
 //! 各家原先各写一份 `reqwest::Client::builder()...build()`，重复的不仅是代码：
-//! 其中一家（loomy）漏了 [`crate::tls::init`]，只因别的供应商先构造才侥幸没炸。
+//! 有的供应商漏了 [`crate::tls::init`]，只因别的供应商先构造才侥幸没炸。
 //! 统一到这里后，**任何客户端都保证先装好 TLS provider**。
 
 use std::time::Duration;

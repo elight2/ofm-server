@@ -1,17 +1,14 @@
 //! 标准 OpenAI chat-completions chunk 的公共解析骨架。
 //!
-//! raccoon / codearts / loomy 的上游都是同一个形状的 SSE 帧：
+//! codearts 的上游是标准 OpenAI chat-completions chunk：
 //! ```text
 //! data: {"choices":[{"delta":{"reasoning_content":"…","content":"…"}}]}
 //! data: {"choices":[{"delta":{"tool_calls":[{"index":0,…}]}}]}
 //! data: {"choices":[{"finish_reason":"stop"}],"usage":{…}}
 //! data: [DONE]
 //! ```
-//! 三家唯一的实质差异是**错误帧怎么认、怎么分类**：
-//!
-//! * raccoon：帧内 `error` 对象，按错误码/类型分类；
-//! * codearts：帧内 `error`，或顶层 `error_code`/`error_msg`；
-//! * loomy：先是 HTTP 200 + `{code,desc}` 业务信封，然后才是 `error`。
+//! 唯一的实质差异是**错误帧怎么认、怎么分类**：帧内 `error`，或顶层
+//! `error_code`/`error_msg`。
 //!
 //! 所以这里只固定「解析 JSON → 认错误（交给调用方的钩子）→ 抽 delta/usage」，
 //! 错误识别与分类留给各家，避免把语义揉成一个大的 `if`。
@@ -129,7 +126,7 @@ pub fn code_text(c: &Value) -> String {
 
 /// 工具调用增量。
 ///
-/// 各家的 `id` 位置不同：raccoon 优先 `function.id`，codearts/loomy 优先顶层 `id`；
+/// 各家的 `id` 位置不同：codearts 优先顶层 `id`；
 /// `function` 优先与否由 `id_in_function_first` 指定。分片里会给 `"id":""`、
 /// `"name":""`，空串等同缺失，否则会覆盖已累积的值。
 pub fn parse_tool_call(tc: &Value, id_in_function_first: bool) -> ToolCallDelta {

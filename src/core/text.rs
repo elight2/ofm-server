@@ -18,11 +18,6 @@ pub fn truncate_chars(s: &str, max: usize) -> String {
     format!("{}…", &s[..end])
 }
 
-/// 同 [`truncate_chars`]，但先 `trim`（用于把整段响应体塞进日志）。
-pub fn truncate_trimmed(s: &str, max: usize) -> String {
-    truncate_chars(s.trim(), max)
-}
-
 /// PKCE `S256(code_verifier)` = `BASE64URL(SHA256(ASCII(verifier)))`，无填充。
 ///
 /// trae / codearts 两家的 `challenge()` 原本逐字相同，故合并到此。
@@ -44,21 +39,6 @@ pub fn hex_lower(bytes: &[u8]) -> String {
         let _ = write!(out, "{b:02x}");
     }
     out
-}
-
-/// `n` 字节随机数据的十六进制串；随机源失败时退化为时间派生（仍是合法 hex）。
-pub fn random_hex(n: usize) -> String {
-    let mut buf = vec![0u8; n];
-    if getrandom::fill(&mut buf).is_err() {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
-        for (i, b) in buf.iter_mut().enumerate() {
-            *b = ((nanos >> (i % 16 * 8)) as u8) ^ (i as u8);
-        }
-    }
-    hex_lower(&buf)
 }
 
 /// 随机 UUID v4 形式（`xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx`）。
@@ -99,17 +79,9 @@ mod tests {
     }
 
     #[test]
-    fn 截断先_trim() {
-        assert_eq!(truncate_trimmed("  hi  ", 10), "hi");
-        assert_eq!(truncate_trimmed("\n\t", 10), "");
-    }
-
-    #[test]
     fn hex_小写且定长() {
         assert_eq!(hex_lower(&[0x00, 0x0f, 0xff]), "000fff");
         assert_eq!(hex_lower(&[]), "");
-        assert_eq!(random_hex(4).len(), 8);
-        assert!(random_hex(4).bytes().all(|b| b.is_ascii_hexdigit()));
     }
 
     #[test]

@@ -30,10 +30,8 @@ pub const DEFAULT_CONFIG_STR: &str = include_str!("../config.example.toml");
 pub fn default_prompt(provider: &str) -> Option<&'static str> {
     let text = match provider {
         crate::providers::trae::ID => include_str!("../default-prompts/trae.md"),
-        crate::providers::raccoon::ID => include_str!("../default-prompts/raccoon.md"),
         crate::providers::codearts::ID => include_str!("../default-prompts/codearts.md"),
         crate::providers::minimax::ID => include_str!("../default-prompts/minimax.md"),
-        crate::providers::loomy::ID => include_str!("../default-prompts/loomy.md"),
         crate::providers::workbuddy::ID => include_str!("../default-prompts/workbuddy.md"),
         _ => return None,
     };
@@ -117,10 +115,8 @@ fn example() -> Config {
 /// 旧版配置里的「供应商设置」表名（每家的签到间隔曾写在各自表里）。
 const LEGACY_PROVIDER_TABLES: &[&str] = &[
     crate::providers::trae::ID,
-    crate::providers::raccoon::ID,
     crate::providers::codearts::ID,
     crate::providers::minimax::ID,
-    crate::providers::loomy::ID,
     crate::providers::workbuddy::ID,
 ];
 
@@ -415,7 +411,7 @@ mod tests {
     #[test]
     fn 旧版供应商表被忽略() {
         let c = parse(
-            "[trae]\n# 签到间隔(s)\nclaim_intervals = 21600\n# low high\nreasoning_effort = \"low\"\n\n[raccoon]\nclaim_intervals = 43200\n",
+            "[trae]\n# 签到间隔(s)\nclaim_intervals = 21600\n# low high\nreasoning_effort = \"low\"\n\n[workbuddy]\nclaim_intervals = 43200\n",
         )
         .unwrap();
         // 间隔改由全局键决定，旧表里的值不再生效。

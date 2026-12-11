@@ -269,10 +269,8 @@ mod tests {
     fn 默认提示词来自文件() {
         let ids = [
             crate::providers::trae::ID,
-            crate::providers::raccoon::ID,
             crate::providers::codearts::ID,
             crate::providers::minimax::ID,
-            crate::providers::loomy::ID,
             crate::providers::workbuddy::ID,
         ];
         for id in ids {
@@ -328,7 +326,7 @@ mod tests {
         std::fs::write(dir.join("prompts").join("trae.md"), "  \n\t\n").unwrap();
         assert_eq!(load(&dir, "trae"), None, "空白文件应覆盖默认");
         // 其他供应商不受影响
-        assert_eq!(load(&dir, "raccoon"), default_for("raccoon"));
+        assert_eq!(load(&dir, "workbuddy"), default_for("workbuddy"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -356,7 +354,7 @@ mod tests {
         std::fs::write(dir.join("prompts").join("trae.md"), "自定义内容").unwrap();
         assert_eq!(load(&dir, "trae").as_deref(), Some("自定义内容"));
         // 另一个供应商没有自定义文件 → 仍是它自己的默认
-        assert_eq!(load(&dir, "raccoon"), default_for("raccoon"));
+        assert_eq!(load(&dir, "workbuddy"), default_for("workbuddy"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -371,7 +369,7 @@ mod tests {
         assert_eq!(load(&dir, "trae").as_deref(), Some("trae 的"));
         assert_eq!(load(&dir, "minimax").as_deref(), Some("minimax 的"));
         // 未写自定义的供应商回退自己的默认，不会串到别人的内容
-        assert_eq!(load(&dir, "raccoon"), default_for("raccoon"));
+        assert_eq!(load(&dir, "workbuddy"), default_for("workbuddy"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

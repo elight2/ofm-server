@@ -122,7 +122,7 @@ fn spawn_balance_loops(registry: Arc<Registry>, interval: Duration, root: PathBu
 /// 首轮**不**立即刷新：签到需要在启动时先跑一轮（今日可能还没签），但令牌
 /// 刚登录时通常还有效，启动即强制轮换没有必要。故先等满一个间隔再刷新。
 ///
-/// 不支持自动刷新的供应商（[`ProviderError::Unsupported`]，如 loomy）打一条
+/// 不支持自动刷新的供应商（[`ProviderError::Unsupported`]）打一条
 /// debug 后结束自己的循环，不影响其它供应商。
 fn spawn_refresh_loops(registry: Arc<Registry>, interval: Duration) {
     tracing::info!("登录令牌刷新间隔 {}h", hours(interval));

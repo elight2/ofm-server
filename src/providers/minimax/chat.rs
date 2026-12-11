@@ -1,7 +1,7 @@
 //! 对话请求体：Chat Completions → 上游 anthropic-messages。
 //!
 //! 协议见 `provider-info/minimax.md` §3。上游是 **anthropic-messages**，与
-//! raccoon / trae 的 OpenAI 兼容网关不同，需要完整改写消息结构：
+//! trae 的 OpenAI 兼容网关不同，需要完整改写消息结构：
 //!
 //! * `system`/`developer` 消息**抽出**拼成顶层 `system` 数组（不是留在 messages 里）；
 //! * `role:tool` 消息转成 `role:user` + `tool_result` 块（Anthropic 语义）；

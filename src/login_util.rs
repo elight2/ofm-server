@@ -95,8 +95,6 @@ pub struct HttpRequest {
     pub path: String,
     /// 查询串（不含 `?`），无查询串时为空。
     pub query: String,
-    /// `Host` 头，缺失时为空串。
-    pub host: String,
 }
 
 /// 从回调连接读一行 HTTP 请求并解析。
@@ -126,18 +124,11 @@ pub async fn read_request(sock: &mut tokio::net::TcpStream) -> Option<HttpReques
         Some((p, q)) => (p.to_string(), q.to_string()),
         None => (target.to_string(), String::new()),
     };
-    let host = lines
-        .find_map(|l| {
-            let (k, v) = l.split_once(':')?;
-            k.eq_ignore_ascii_case("host").then(|| v.trim().to_string())
-        })
-        .unwrap_or_default();
 
     Some(HttpRequest {
         method,
         path,
         query,
-        host,
     })
 }
 

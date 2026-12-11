@@ -13,11 +13,8 @@
 use std::path::Path;
 use std::sync::Arc;
 
-pub mod astudio;
 pub mod codearts;
-pub mod loomy;
 pub mod minimax;
-pub mod raccoon;
 pub mod trae;
 pub mod workbuddy;
 
@@ -25,9 +22,7 @@ use crate::core::provider::Provider;
 use crate::core::registry::Registry;
 
 use codearts::CodeartsProvider;
-use loomy::LoomyProvider;
 use minimax::MinimaxProvider;
-use raccoon::RaccoonProvider;
 use trae::TraeProvider;
 use workbuddy::WorkBuddyProvider;
 
@@ -35,11 +30,8 @@ use workbuddy::WorkBuddyProvider;
 pub fn build_registry(root: &Path) -> anyhow::Result<Registry> {
     let mut registry = Registry::new();
     registry.register(Arc::new(TraeProvider::new(root.to_path_buf())?) as Arc<dyn Provider>);
-    registry.register(Arc::new(RaccoonProvider::new(root.to_path_buf())?) as Arc<dyn Provider>);
     registry.register(Arc::new(CodeartsProvider::new(root.to_path_buf())?) as Arc<dyn Provider>);
     registry.register(Arc::new(MinimaxProvider::new(root.to_path_buf())?) as Arc<dyn Provider>);
-    registry.register(Arc::new(LoomyProvider::new(root.to_path_buf())?) as Arc<dyn Provider>);
     registry.register(Arc::new(WorkBuddyProvider::new(root.to_path_buf())?) as Arc<dyn Provider>);
-    registry.register(Arc::new(astudio::AstudioProvider::new(root.to_path_buf())?) as Arc<dyn Provider>);
     Ok(registry)
 }

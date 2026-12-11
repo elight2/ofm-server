@@ -52,8 +52,8 @@ pub struct CatalogModel {
     pub name: Option<String>,
     /// 计费倍率文案，如 `x0.51 credits` / `x0.00`。
     ///
-    /// 它就是计费倍率（与 trae 的 `consumption_rate`、raccoon 的
-    /// `billing_effective_multiplier` 同义），只是格式带 `x` 前缀、单位后缀可选。
+    /// 它就是计费倍率（与 trae 的 `consumption_rate` 同义），只是格式带 `x` 前缀、
+    /// 单位后缀可选。
     /// 部分模型（如 `auto`）没有该字段，此时倍率未知。
     #[serde(default)]
     pub credits: Option<String>,

@@ -31,9 +31,5 @@ async-trait = "0.1.92"
 anyhow = "1.0.104"
 rand_core = { version = "0.6", features = ["getrandom"] }
 time = "0.3"
-sha1 = "0.10"
-md-5 = "0.10"
-# 终端二维码：解码微信下发的 JPEG 二维码，再用 qrcode 重新渲染成终端半块字符。
-image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
-rqrr = { version = "0.11", default-features = false }
-qrcode = { version = "0.15", default-features = false, features = ["std"] }
+# 终端二维码所需的 image/rqrr/qrcode、讯飞签名所需的 sha1/md-5
+# 随 astudio/loomy 供应商移除后已不再使用。

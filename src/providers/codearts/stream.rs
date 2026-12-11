@@ -19,7 +19,7 @@ impl FrameParser {
     }
 
     pub fn parse(&mut self, ev: &SseEvent) -> Vec<Event> {
-        // `id` 顶层优先（与 loomy 同），骨架里由第二个参数指定。
+        // `id` 顶层优先，骨架里由第二个参数指定。
         chunk::parse(ev, false, error_of)
     }
 }
