@@ -15,6 +15,7 @@ pub mod device;
 pub mod pkce;
 pub mod proof;
 pub mod refresh;
+pub mod retry;
 pub mod stream;
 
 use std::path::PathBuf;
@@ -326,29 +327,70 @@ impl Provider for TraeProvider {
     async fn chat(&self, req: ChatRequest) -> Result<EventStream, ProviderError> {
         let cred = self.credential()?;
         let token = self.access_token().await?;
+
+        // 上游对 `4011`（限流）与 `1001`（令牌失效）要求重试一次，见
+        // `provider-info/trae.md` §7.2 第 3 条；官方客户端靠用户点「重试」，
+        // 命令行无人可点，故由本实现代劳。
+        //
+        // 判定「该不该重试」必须看**是否已产出内容**（已输出就不能重发，否则
+        // 内容重复），故这里把「读流头」也交给重试模块统一处理。
+        let client = &self.client;
         let body = chat::ChatBody::build(&req);
         let url = format!("{HOST_API5}{}", chat::ENDPOINT_PATH);
 
-        let headers = self.chat_headers(&token, &cred);
-        // 自己序列化并 .body()：避免 .json() 追加第二个 content-type 头。
+        // 闭包捕获：每次尝试都要重新序列化请求体（`req` 已消费，故先构建好）。
         let payload = serde_json::to_vec(&body)
             .map_err(|e| ProviderError::Other(format!("序列化请求体失败: {e}")))?;
-        let mut http = self.client.post(&url).body(payload);
-        for (k, v) in headers {
-            http = http.header(k, v);
-        }
 
-        let resp = http.send().await?;
-        if !resp.status().is_success() {
-            let (status, body) = crate::core::http::error_body(resp, 300).await;
-            return Err(map_http_error(status, &body));
-        }
+        let attempt = move |token: String| {
+            let client = client.clone();
+            let payload = payload.clone();
+            let url = url.clone();
+            let cred = cred.clone();
+            async move {
+                let headers = self.chat_headers(&token, &cred);
+                // 自己序列化并 .body()：避免 .json() 追加第二个 content-type 头。
+                let mut http = client.post(&url).body(payload);
+                for (k, v) in headers {
+                    http = http.header(k, v);
+                }
 
-        // 上游恒回 SSE；分帧后逐帧转成中间事件。
-        let mut parser = stream::FrameParser::new();
-        Ok(crate::core::stream::drive(resp.bytes_stream(), move |ev| {
-            parser.parse(&ev.event, &ev.data)
-        }))
+                let resp = match http.send().await {
+                    Ok(r) => r,
+                    Err(e) => {
+                        return retry::Attempt::Fatal(ProviderError::Transport(e));
+                    }
+                };
+                if !resp.status().is_success() {
+                    let (status, body) = crate::core::http::error_body(resp, 300).await;
+                    return retry::Attempt::Status { status, body };
+                }
+
+                // 上游恒回 SSE；分帧后逐帧转成中间事件。
+                let mut parser = stream::FrameParser::new();
+                retry::Attempt::Stream(crate::core::stream::drive(resp.bytes_stream(), move |ev| {
+                    parser.parse(&ev.event, &ev.data)
+                }))
+            }
+        };
+
+        // 令牌失效时续期。入参是**失效的那个令牌**：用它做双检锁——
+        // 并发请求同时收到 401 时，只有一个真正续期，其余的发现令牌已被换掉
+        // 就直接用新令牌（否则会重复轮换 refresh_token，导致彼此作废）。
+        //
+        // 锁是必需的：续期会轮换 refresh_token，两个请求同时续期就会互相作废。
+        // 锁内再查一次凭证（双检），保证只有一个真正去续期。
+        let renew = |stale: String| async move {
+            let _guard = self.refresh_lock.lock().await;
+            let current = self.credential()?;
+            if current.token != stale {
+                // 别的请求已经续期过了：直接用新令牌，不再轮换。
+                return Ok(current.token);
+            }
+            let new = Self::renew(&self.client, &self.root, current).await?;
+            Ok(new.token)
+        };
+        retry::chat_with_retry(token, retry::backoff, attempt, renew).await
     }
 
     /// 主动刷新令牌（`ofm-server refresh trae`）。
@@ -459,7 +501,9 @@ impl Provider for TraeProvider {
 }
 
 /// HTTP 层错误映射（§7.1）。`body` 已由 [`crate::core::http::error_body`] 截断。
-fn map_http_error(status: u16, body: &str) -> ProviderError {
+///
+/// `pub(crate)`：重试模块（[`retry`]）在把上游的非 2xx 响应转成最终错误时也用它。
+pub(crate) fn map_http_error(status: u16, body: &str) -> ProviderError {
     match status {
         401 | 403 => ProviderError::Unauthorized(body.to_string()),
         _ => ProviderError::Other(format!("上游 HTTP {status}: {body}")),
