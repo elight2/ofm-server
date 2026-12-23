@@ -11,6 +11,7 @@ pub mod chat;
 pub mod checkin;
 pub mod client_device;
 pub mod credential;
+pub mod crypto;
 pub mod device;
 pub mod pkce;
 pub mod proof;
@@ -29,8 +30,8 @@ use crate::core::events::EventStream;
 use crate::core::provider::{ChatRequest, ClaimReport, ModelInfo, Provider, ProviderError};
 
 use api::{
-    APP_VERSION, APP_VERSION_CODE, DEVICE_BRAND, HOST_API5, HttpError, IDE_VERSION_CODE,
-    IDE_VERSION_TYPE, PACKAGE_TYPE, UA_TTNET, UA_VSCODE, USER_REGION,
+    APP_VERSION, APP_VERSION_CODE, HOST_API5, HttpError, IDE_VERSION_CODE, IDE_VERSION_TYPE,
+    PACKAGE_TYPE, UA_TTNET, UA_VSCODE, USER_REGION,
 };
 use credential::Credential;
 
@@ -92,15 +93,18 @@ impl TraeProvider {
         // 官方客户端把同一个 trace id 同时放进 traceparent / x-custom-trace-id /
         // x-flow-traceparent（抓包验证）。这里也共用一个，避免各头互不相关的“伪造痕迹”。
         let (trace_id, span_id) = trace_ids();
+        let now_ms = now_ms();
         vec![
             ("user-agent", UA_TTNET.to_string()),
             ("authorization", format!("Cloud-IDE-JWT {token}")),
+            // 官方客户端另带一份同值 JWT 的 `x-ide-token` 头（抓包验证）。
+            ("x-ide-token", token.to_string()),
             // 抓包实测 x-ide-version 与 x-app-version 同为 3.4.42（文档写 1.107.1 有误）。
             ("x-app-version", APP_VERSION.to_string()),
             ("x-app-version-code", APP_VERSION_CODE.to_string()),
             ("x-ide-version", APP_VERSION.to_string()),
             // ⚠️ version-code 是上游模型目录/新模型可用的闸门：20260212 只回 6 个旧模型
-            // 且新模型对话报 4001；20261124 回完整 25 个可见模型。
+            // 且新模型对话报 4001；20261217 回完整 25 个可见模型。
             // 实测见 provider-info/trae.md「对话」。
             ("x-ide-version-code", IDE_VERSION_CODE.to_string()),
             // 以下 4 个是官方客户端固定头（方案1 补齐，贴近官方请求指纹）。
@@ -108,7 +112,6 @@ impl TraeProvider {
             ("package-type", PACKAGE_TYPE.to_string()),
             ("app-version", APP_VERSION.to_string()),
             ("x-user-region", USER_REGION.to_string()),
-            ("x-device-brand", DEVICE_BRAND.to_string()),
             ("x-harness", "1".to_string()),
             // 凭证绑定的 machine_id/device_id 保持原样，不能照抄抓包值（会掉登录）。
             ("x-machine-id", cred.machine_id.clone()),
@@ -126,9 +129,46 @@ impl TraeProvider {
             ("traceparent", format!("00-{trace_id}-{span_id}-01")),
             ("x-custom-trace-id", trace_id.clone()),
             ("x-flow-traceparent", format!("04-{trace_id}-{span_id}-01")),
+            // 官方客户端的固定头（抓包验证，缺不影响加密但贴近指纹）。
+            ("x-tt-trace-id", tt_trace_id()),
+            ("x-request-id", request_id()),
+            ("x-requested-at-ms", now_ms.to_string()),
+            ("x-lgw-req-sdk-type", "3".to_string()),
+            ("x-ss-dp", "787976".to_string()),
+            ("x-ahanet-timeout", "86400".to_string()),
+            ("x-bridge-transport", "aha".to_string()),
+            ("x-agent-host-type", "0".to_string()),
+            (
+                "x-trae-exec-review-capability",
+                "exec_review_v1".to_string(),
+            ),
             ("content-type", "application/json".to_string()),
             ("accept", "*/*".to_string()),
         ]
+    }
+
+    /// `/api/agent/v3/*` 请求头：在公共头基础上加本次请求的加密参数与 referer。
+    ///
+    /// `stamp` 里的 pin / requested-at 与 [`crypto::Stamp::encrypt`] 的密文必须配套，
+    /// 因此每次请求（含重试）都要重新生成 `stamp`。
+    fn agent_headers(
+        &self,
+        token: &str,
+        cred: &Credential,
+        stamp: &crypto::Stamp,
+        endpoint: &str,
+    ) -> Vec<(&'static str, String)> {
+        let mut headers = self.chat_headers(token, cred);
+        // 覆盖为与 stamp 同源的毫秒时间戳（AAD 与头必须一致）。
+        headers.retain(|(k, _)| *k != "x-requested-at-ms");
+        headers.push(("x-requested-at-ms", stamp.at_ms().to_string()));
+        headers.push(("x-request-pin", stamp.pin_hex()));
+        headers.push(("x-requested-at", stamp.at_secs().to_string()));
+        headers.push((
+            "referer",
+            format!("https://trae-api-cn.mchost.guru/api/agent/v3/{endpoint}"),
+        ));
+        headers
     }
 
     // ------------------------------------------------------------ 签到（§6）
@@ -278,6 +318,42 @@ fn trace_ids() -> (String, String) {
     )
 }
 
+/// 当前 Unix 时间（毫秒）。
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// `x-request-id`：`req_<uuid 形态>`（官方抓包为 `req_40ba05da-...`，v4 形式）。
+fn request_id() -> String {
+    let mut b = [0u8; 16];
+    let _ = getrandom::fill(&mut b);
+    b[6] = (b[6] & 0x0f) | 0x40;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    let h = crate::core::text::hex_lower(&b);
+    format!(
+        "req_{}-{}-{}-{}-{}",
+        &h[0..8],
+        &h[8..12],
+        &h[12..16],
+        &h[16..20],
+        &h[20..32]
+    )
+}
+
+/// `x-tt-trace-id`：官方形态 `00-<32hex>-<16hex>-01`（与 traceparent 同形但独立生成）。
+fn tt_trace_id() -> String {
+    let mut b = [0u8; 24];
+    let _ = getrandom::fill(&mut b);
+    format!(
+        "00-{}-{}-01",
+        crate::core::text::hex_lower(&b[..16]),
+        crate::core::text::hex_lower(&b[16..24])
+    )
+}
+
 #[async_trait]
 impl Provider for TraeProvider {
     fn id(&self) -> &'static str {
@@ -348,9 +424,19 @@ impl Provider for TraeProvider {
             let url = url.clone();
             let cred = cred.clone();
             async move {
-                let headers = self.chat_headers(&token, &cred);
+                // 每次尝试都重新生成 pin / 时间戳并加密：pin 与 requested-at 参与
+                // AES-GCM 认证，不能复用。
+                let stamp = match crypto::Stamp::generate() {
+                    Ok(s) => s,
+                    Err(e) => return retry::Attempt::Fatal(e),
+                };
+                let body = match stamp.encrypt(&payload) {
+                    Ok(b) => b,
+                    Err(e) => return retry::Attempt::Fatal(e),
+                };
+                let headers = self.agent_headers(&token, &cred, &stamp, "llm_utils_chat");
                 // 自己序列化并 .body()：避免 .json() 追加第二个 content-type 头。
-                let mut http = client.post(&url).body(payload);
+                let mut http = client.post(&url).body(body);
                 for (k, v) in headers {
                     http = http.header(k, v);
                 }

@@ -16,12 +16,19 @@ pub const APP_ID: &str = "6eefa01c-1036-4c7e-9ca5-d891f63bfcd8";
 /// `function` 是模型准入闸门；对话定稿 `solo_agent`（§3.2）。
 const FUNCTION: &str = "solo_agent";
 
+/// `usage` 必带非空值（否则 4011），见 [`ChatBody`] 字段注释。
+const USAGE_CHAT: &str = "chat";
+
 #[derive(Debug, Serialize)]
 pub struct ChatBody {
     pub app_id: &'static str,
     pub model: String,
     pub config_name: String,
     pub function: &'static str,
+    /// 上游按有无 `usage` 区分请求：缺省会被当成旧协议，回 `event:error 4011`
+    ///（限流文案，实际是准入）；带上任意非空值则正常返回（实测 2026-12-23）。
+    /// 官方客户端标题生成用 `title_generation`，这里用 `chat`。
+    pub usage: &'static str,
     /// 上游对 `stream:false` 仍回 SSE，故恒发 `true`，非流式由下游聚合。
     pub stream: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -99,6 +106,7 @@ impl ChatBody {
             model: req.model.clone(),
             config_name: req.model.clone(),
             function: FUNCTION,
+            usage: USAGE_CHAT,
             stream: true,
             tools: req
                 .tools

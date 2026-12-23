@@ -12,16 +12,19 @@
   `product.json` → `version=1.107.1`、`appVersion=3.4.42`、`tronBuildVersion=2.3.122315`、`traeVersionCode=20250325`。
   协议要点再由字符串锚点(`llm_utils_chat`/`batch_get_detail_param`/`getClientHeaders`)配合 mitmproxy 抓包确认。
 * 最新版客户端获取方式: 版本查询 `GET https://api.trae.cn/icube/api/v1/native/version/trae/cn/latest` → `data.manifest.win32.versions[region=cn]`(含 `version` + `url`), 最新查询返回 `version=3.4.42` / `2.3.122315`, 与下文常量一致(2026-12-23); 当前 Windows x64 直链 `https://lf-cdn.trae.com.cn/obj/trae-com-cn/pkg/app/releases/stable/2.3.122315/win32/TRAE_CN-Setup-x64.exe`
-  ⚠️ version-code `20261124` 仍有效(对话实测可用, 目录接口验证), 版本常量暂未跟进
-  (新 version-code 需重新抓 Windows 客户端才能拿到, 安装包里搜不到 —— 它由服务端下发)。
+  ⚠️ version-code 以官方客户端抓包为准: 3.4.42 抓包为 `20261217`(目录接口同样验证可拿到完整 25 模型), 已跟进。
+  新 version-code 由服务端下发, 安装包里搜不到。
 * 版本常量(两个 version-code 易变): `app_version` = `ide_version`(请求头) = `3.4.42`;
   登录/刷新 body 的 `IDEVersion` 也传 `3.4.42`; `buildVersion` = `2.3.122315`。
-  两个 version-code = `20261124`(见「对话」)。来源: 抓包(官方客户端) + 版本查询接口 + 最新包 `product.json`
+  两个 version-code = `20261217`(见「对话」)。来源: 抓包(官方客户端) + 版本查询接口 + 最新包 `product.json`
 * 解包复核(2026-12-23, 2.3.122315 / 3.4.42): 路径清单与本实现用的端点一致, **无「接口版本低」证据**:
-  * 对话仍走 `/api/agent/v3/llm_utils_chat`。`libharness.so` 里另有一批**未走**的新端点:
+  * 官方客户端(3.4.42)的 chat 流程已换成 `create_agent_task` + `workflow/start` 等
+    (`/api/agent/v3/*`, 请求体全加密), 但 `llm_utils_chat`(同一 v3 组, 同样加密)仍可用,
+    本实现继续用 `llm_utils_chat`。`libharness.so` 里另有一批**未走**的新端点:
     `/api/agent/v5/{generate,invoke,compact,stop,report_traces}`、`/api/v1/chat/start_chat`、
     `/api/v1/chat/v5/start_chat`。它们只在 harness 内部新链路出现, 抓包对话**未走**。
-  * `20261124` 这个 version-code 在整包(含 `libharness.so`)里搜不到, 疑由服务端下发, 故仍沿用。
+  * `20261217` 这个 version-code 在整包(含 `libharness.so`)里搜不到, 由服务端下发,
+    此处取官方客户端(3.4.42)抓包值。
     来源: `extensions/ai-completion/dist/extension.js` @ `t["x-ide-version-code"]=o.xVersionCode.toString()`,
     取值来自 `getDomainConfig(region, scope)` 的 `versionCode`。
   * UA 里的 `Chrome/142.0.7444.235 Electron/39.2.7` 在 `main.js` 只见 135/138, 属历史值但实测可用。
@@ -77,7 +80,8 @@
 ## 对话
 
 * 端点: `POST https://api5-normal.mchost.guru/api/agent/v3/llm_utils_chat`。
-  官方该路径为密文请求, **但服务端有明文直通分支**(认证先于 body 解析, 带 JWT + `app_id` 即返回 200)。
+  请求体**必须加密**(见「请求体加密」): 明文 JSON → `400 {"error":"base64 decode failed"}`,
+  base64(明文) → `400 {"error":"crypto decrypt failed"}`。
   来源: 抓包 + 实测
 * 上游是 trae **私有协议**, 不是 OpenAI 语义: `messages[].content` 为对象数组,
   `tools[].function.parameters` 需字符串化, `tool_calls` 键名为 `function_call`。
@@ -88,9 +92,9 @@
 * `authorization: Cloud-IDE-JWT <jwt>`(强制): 缺失 → `401 {"code":1001}`。
 * `x-app-version` + `x-app-version-code` + `x-ide-version` + `x-ide-version-code`(四者齐全):
   缺任一 → `400 expr_path=app_version_code`。版本常量: `x-app-version` = `x-ide-version` = `3.4.42`,
-  两个 version-code 均为 `20261124`(易变: 版本常量)。来源: 抓包(官方客户端) + 目录接口实测。
+  两个 version-code 均为 `20261217`(易变: 版本常量)。来源: 抓包(官方客户端) + 目录接口实测。
   ⚠️ version-code 是**模型目录与新模型可用的闸门**(实测): 传 `20260212`/`20260301` 只回 6 个旧模型,
-  且 `deepseek-v4.1-flash` 对话报 `4001`; 传 `20261124` 回完整 25 个可见模型且对话正常。
+  且 `deepseek-v4.1-flash` 对话报 `4001`; 传 `20261217` 回完整 25 个可见模型且对话正常。
   ⚠️ **不要用 `product.json` 的 `traeVersionCode=20250325` 替换**: 那是旧值, 会退化成旧模型集合。
   新 version-code 只能靠官方客户端抓包拿到(服务端下发, 安装包里搜不到)。
   要随客户端版本一起更新这两个值, **不要只改其中一个**。
@@ -102,12 +106,39 @@
   与 Linux 登录的设备绑定冲突, 对话被上游按限流拒绝(`event:error code:4011`, 即 429);
   改回运行时真实值后恢复。`machine_id`/`device_id` 仍用凭证里的登录绑定值,
   **绝不能照抄抓包值**(会与 JWT 设备绑定校验冲突)。
-* 官方固定头(方案1补齐, 与明文分支兼容): `x-ide-version-type: stable`、`package-type: stable_cn`、
-  `app-version: 3.4.42`、`x-user-region: CN`、`x-device-brand: 20216`(= slardarAid)、`x-harness: 1`。
+* 官方固定头(与官方客户端 3.4.42 抓包对齐): `x-ide-version-type: stable`、`package-type: stable_cn`、
+  `app-version: 3.4.42`、`x-user-region: CN`、`x-harness: 1`、
+  `x-ide-token: <同 authorization 的 JWT>`、`x-lgw-req-sdk-type: 3`、`x-ss-dp: 787976`、
+  `x-ahanet-timeout: 86400`、`x-bridge-transport: aha`、`x-agent-host-type: 0`、
+  `x-trae-exec-review-capability: exec_review_v1`、`x-request-id: req_<uuid>`、
+  `x-requested-at-ms: <毫秒时间戳>`、`x-tt-trace-id: 00-<32hex>-<16hex>-01`。
+  官方**不发** `x-device-brand`(早期旧客户端有, 已删)。
+* 加密三头(**/api/agent/v3/* 必带**, 缺 → `400 x-request-pin or x-requested-at is empty`):
+  `x-request-pin`(16 hex = 8 字节随机 pin)、`x-requested-at`(十进制秒)、`x-requested-at-ms`(毫秒)。
+  见「请求体加密」。
 * 追踪三头共用同一 trace id: `traceparent: 00-<32hex>-<16hex>-01`、
   `x-custom-trace-id: <32hex>`、`x-flow-traceparent: 04-<32hex>-<16hex>-01`(抓包验证)。
 * `x-machine-id`/`x-device-id` 不强制, 用凭证里的登录绑定值(同上, 不照抄抓包)。
-  `accept: */*` 照抄官方。官方**不发** `X-Cloudide-Token`/`X-Ide-Token`/`X-Uid`。
+  `accept: */*` 照抄官方。
+
+### 请求体加密(`/api/agent/v3/*`)
+
+官方客户端(3.4.42, `libharness.so` `0x11d64ae0` 附近)对所有 `/api/agent/v3/*`
+(`llm_utils_chat` / `create_agent_task` / `workflow/start` / `query_history_state` /
+`commit_toolcall_result` / `sync_history_state` 等)的请求体做 **AES-256-GCM** 加密;
+`/api/ide/v1/*`(目录、get_client_config)仍明文。来源: 逆向 + 运行时打点 + 抓包解密验证。
+
+* 主密钥 32 字节固定(代码里叫 `BASE_KEY`):
+  `6195f24ca4d430f8a4833de7db8dac37d148a084e7464a351ffa68585c16b955`。
+* 每请求随机 8 字节 `pin`; 实际 key = `BASE_KEY` 前 8 字节与 `pin` 逐字节 XOR(后 24 字节不变)。
+  `x-request-pin` = `pin` 的小写 hex。
+* 12 字节随机 nonce。
+* **AAD = `x-requested-at` 头的字符串值**(十进制秒数)。
+* 请求体 = base64 标准带填充( `nonce`(12) || ciphertext || tag(16) )。
+* `x-requested-at-ms` 为同一秒的毫秒数。
+* 参考实现: `src/providers/trae/crypto.rs`(带真实抓包向量单测)。
+* 实测验证: 把官方原请求的密文用该规则解开后重加密(换新 pin/nonce/时间)可 200 SSE;
+  明文体、base64(明文) 均被拒。
 * ⚠️ 陷阱: 若 HTTP 库便捷 JSON 方法又手动设 `content-type`, 会发两个 `Content-Type` 头,
   上游报 `400 expr_path=app_id`(**报错字段误导, 真实原因是重复头**)。必须手动序列化后只设一次头。
 
@@ -116,6 +147,8 @@
 * `model` → `model` + `config_name` 同值(剥供应商标识前缀); 大小写按目录 `config_name`。
 * 必填: `app_id: "6eefa01c-1036-4c7e-9ca5-d891f63bfcd8"`(易变: 准入常量)。
 * 必填: `function: "solo_agent"`(**模型准入闸门**, 不是可选装饰; 官方值看不到因体密文)。
+* 必填: `usage` 字段(非空)。**缺 `usage` → HTTP 200 + `event:error code:4011`(限流文案, 实为准入)**;
+  带任意非空值(官方标题生成用 `title_generation`, 本实现用 `chat`)则正常。来源: 实测(2026-12-23)。
 * `stream` 恒 `true`(非流式本地聚合)。**`stream:false` 上游不支持**: 仍回 `text/event-stream` + 同样 SSE 帧。
 * `messages[].role:user` → `{role:"user",content:[{type:"text",text:"…"}]}`(**不能**是字符串)。
 * 图片 → `content[]{type:"image_url",image_url:{url}}`; `url` 支持外链与 `data:` URL。
@@ -263,6 +296,9 @@
 
 ### 限流（4011）的实测特征
 
+* ⚠️ **2026-12-23 定位**: 变体 A 的 4011 根本原因是请求体**缺 `usage` 字段或请求未加密**
+  (旧协议)。补齐加密协议 + `usage` 后，同一账号同一凭证立即正常返回内容(实测)。
+  即「限流」文案只是服务端对旧协议的拒答伪装，并非真的限流。
 * 上游对账号的对话请求有**独立于余额的**频率/并发限制：实测配额余量 96% 时也持续回 `4011`。
 * 认证已通过：有效凭证回 `4011`；无凭证/伪造凭证回 `1001`（HTTP 401）。故 `4011` 不是鉴权问题。
 * 同一凭证下模型目录、余额、签到接口均正常，只有对话接口被拒。
