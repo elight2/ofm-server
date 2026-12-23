@@ -3,30 +3,34 @@
 > 只记录结论, 不记录分析过程。
 > 每条结论标明来源: `<模块名/包名>` + `@ "<可搜索锚点>"`; 抓包/实测结论写 `来源: 抓包` / `来源: 实测`。
 
-* 文档更新日期: 2026-12-08(按最新版客户端解包复核: Linux tar.gz, 2.3.113839/3.4.30)
-* 版本(安装包文件名里): `2.3.113839`
+* 文档更新日期: 2026-12-23(按最新版客户端解包复核: Linux tar.gz, 2.3.122315/3.4.42)
+* 版本(安装包文件名里): `2.3.122315`
 * 解包方式: Windows 包是 Inno Setup 6.4.0.1, 本机 `innoextract 1.9` 对它报
   `basic_ios::clear: iostream error`, 故改解 **Linux tar.gz**(`innoextract` 同样失败, 直接 `tar xf` / `7z x`);
-  应用主体在 `resources/app/modules/ai-agent/libharness.so`(Rust 原生, 用 `grep -a` 读字符串)
+  应用主体在 `resources/app/modules/ai-agent/libharness.so`(Rust 原生, 用 `strings` 读字符串)
   + `resources/app/modules/**/@byted-icube/ai-modules-chat`。
-  `product.json` → `version=1.107.1`、`appVersion=3.4.30`、`tronBuildVersion=2.3.113839`、`traeVersionCode=20250325`。
+  `product.json` → `version=1.107.1`、`appVersion=3.4.42`、`tronBuildVersion=2.3.122315`、`traeVersionCode=20250325`。
   协议要点再由字符串锚点(`llm_utils_chat`/`batch_get_detail_param`/`getClientHeaders`)配合 mitmproxy 抓包确认。
-* 最新版客户端获取方式: 版本查询 `GET https://api.trae.cn/icube/api/v1/native/version/trae/cn/latest` → `data.manifest.win32.versions[region=cn]`(含 `version` + `url`), 最新查询返回 `version=3.4.30` / `2.3.113839`, 与下文常量一致(2026-12-08); 当前 Windows x64 直链 `https://lf-cdn.trae.com.cn/obj/trae-com-cn/pkg/app/releases/stable/2.3.113839/win32/TRAE_CN-Setup-x64.exe`
-  ⚠️ 2026-12-11 复核: 版本查询已返回 `version=3.4.32` / `2.3.115364`(客户端更新), 但 version-code
-  `20261124` 仍有效(对话实测可用), 版本常量暂未跟进(新 version-code 需重新抓 Windows 客户端才能拿到)。
-* 版本常量(两个 version-code 易变): `app_version` = `ide_version`(请求头) = `3.4.30`;
-  登录/刷新 body 的 `IDEVersion` 也传 `3.4.30`; `buildVersion` = `2.3.113839`。
-  两个 version-code = `20261124`(见「对话」)。来源: 抓包(最新版 Windows 客户端) + 版本查询接口
-* 解包复核(2026-12-08, 2.3.113839 / 3.4.30): 路径清单与本实现用的端点一致, **无「接口版本低」证据**:
+* 最新版客户端获取方式: 版本查询 `GET https://api.trae.cn/icube/api/v1/native/version/trae/cn/latest` → `data.manifest.win32.versions[region=cn]`(含 `version` + `url`), 最新查询返回 `version=3.4.42` / `2.3.122315`, 与下文常量一致(2026-12-23); 当前 Windows x64 直链 `https://lf-cdn.trae.com.cn/obj/trae-com-cn/pkg/app/releases/stable/2.3.122315/win32/TRAE_CN-Setup-x64.exe`
+  ⚠️ version-code `20261124` 仍有效(对话实测可用, 目录接口验证), 版本常量暂未跟进
+  (新 version-code 需重新抓 Windows 客户端才能拿到, 安装包里搜不到 —— 它由服务端下发)。
+* 版本常量(两个 version-code 易变): `app_version` = `ide_version`(请求头) = `3.4.42`;
+  登录/刷新 body 的 `IDEVersion` 也传 `3.4.42`; `buildVersion` = `2.3.122315`。
+  两个 version-code = `20261124`(见「对话」)。来源: 抓包(官方客户端) + 版本查询接口 + 最新包 `product.json`
+* 解包复核(2026-12-23, 2.3.122315 / 3.4.42): 路径清单与本实现用的端点一致, **无「接口版本低」证据**:
   * 对话仍走 `/api/agent/v3/llm_utils_chat`。`libharness.so` 里另有一批**未走**的新端点:
     `/api/agent/v5/{generate,invoke,compact,stop,report_traces}`、`/api/v1/chat/start_chat`、
     `/api/v1/chat/v5/start_chat`。它们只在 harness 内部新链路出现, 抓包对话**未走**。
   * `20261124` 这个 version-code 在整包(含 `libharness.so`)里搜不到, 疑由服务端下发, 故仍沿用。
+    来源: `extensions/ai-completion/dist/extension.js` @ `t["x-ide-version-code"]=o.xVersionCode.toString()`,
+    取值来自 `getDomainConfig(region, scope)` 的 `versionCode`。
   * UA 里的 `Chrome/142.0.7444.235 Electron/39.2.7` 在 `main.js` 只见 135/138, 属历史值但实测可用。
   * 目录 `/api/ide/v1/batch_get_detail_param`、签到 `/api/v2/ug/checkin_credits/*`、
     余额 `/api/v2/pay/ide_user_ent_usage` 都仍在用。
   * 官方客户端给请求注入普通头的主要是 `getClientHeaders()`(注入 `x-ide-version-code` 等)
     与风险头函数 `m()`(注入设备/平台头), 本实现只补齐与明文分支兼容的普通头(见「对话」请求头)。
+  * `app_id` 仍是 `6eefa01c-1036-4c7e-9ca5-d891f63bfcd8`
+    (来源: `out/main.js` @ `app_id:"6eefa01c-1036-4c7e-9ca5-d891f63bfcd8"`)。
 
 ## 登录
 
@@ -35,15 +39,15 @@
   来源: 抓包
 * 回调端口 `40909`(官方硬编码)。
 * 授权页 query 关键项: `login_version=1`、`auth_from=trae`、`login_channel=native_ide`、
-  `plugin_version=2.3.113839`、`auth_type=local`、`client_id=ono9krqynydwx5`、`redirect=0`、
-  `x_app_version=3.4.30`(易变: 版本常量)、`x_app_type=stable`、`code_challenge`、`code_challenge_method=S256`。
+  `plugin_version=2.3.122315`、`auth_type=local`、`client_id=ono9krqynydwx5`、`redirect=0`、
+  `x_app_version=3.4.42`(易变: 版本常量)、`x_app_type=stable`、`code_challenge`、`code_challenge_method=S256`。
 * 回调返回的 query 直接含授权码: `authCodeInfo.AuthCode`(44 字符)+ `ExpireAt` + `ExpireDuration:600000`,
   以及 `host=https://api.trae.com.cn`。直接取 `AuthCode`, 无需再调 `GetPCAuthCode`。
 * 换令牌端点: `POST <回调返回 host>/trae/api/v3/oauth/ExchangeToken`(无认证)。
   来源: 抓包
-* 换令牌 body: `{ClientID, AuthCode, CodeVerifier, DeviceInfo{...}, IDEVersion:"3.4.30"}`。
+* 换令牌 body: `{ClientID, AuthCode, CodeVerifier, DeviceInfo{...}, IDEVersion:"3.4.42"}`。
 * `DeviceInfo` 关键字段: `DeviceID`/`MachineID`/`PlatformCode:"IDE_PC"`/`DeviceType:"PC"`/
-  `DeviceName`/`DeviceModel:""`/`ClientVersion:"3.4.30"`/`DevicePublicKey`(PEM EC prime256v1)/
+  `DeviceName`/`DeviceModel:""`/`ClientVersion:"3.4.42"`/`DevicePublicKey`(PEM EC prime256v1)/
   `DeviceBrand:""`/`DeviceCPU`/`OSInfo:"linux"`/`OSVersion`。
 * `machine_id`(64hex)/`device_id`(数字)/`DevicePublicKey` 同源于本机一对 EC P-256 密钥,
   **必须一起持久化**, 不能每次重新生成(服务端绑定设备, `DeviceBindStatus: BOUND`)。
@@ -83,10 +87,12 @@
 * `user-agent: TraeClient/TTNet`(**强制, 准入标签**): 换其他 UA → HTTP 200 + 流内 `event:error code:4011`(限流)。
 * `authorization: Cloud-IDE-JWT <jwt>`(强制): 缺失 → `401 {"code":1001}`。
 * `x-app-version` + `x-app-version-code` + `x-ide-version` + `x-ide-version-code`(四者齐全):
-  缺任一 → `400 expr_path=app_version_code`。版本常量: `x-app-version` = `x-ide-version` = `3.4.30`,
-  两个 version-code 均为 `20261124`(易变: 版本常量)。来源: 抓包(最新版 Windows 客户端)。
-  ⚠️ version-code 是**模型目录与新模型可用的闸门**(实测): 传 `20260212` 只回 6 个旧模型,
-  且 `deepseek-v4.1-flash` 对话报 `4001`; 传 `20261124` 回完整 21 个(17 普通 + 4 VIP)且对话正常。
+  缺任一 → `400 expr_path=app_version_code`。版本常量: `x-app-version` = `x-ide-version` = `3.4.42`,
+  两个 version-code 均为 `20261124`(易变: 版本常量)。来源: 抓包(官方客户端) + 目录接口实测。
+  ⚠️ version-code 是**模型目录与新模型可用的闸门**(实测): 传 `20260212`/`20260301` 只回 6 个旧模型,
+  且 `deepseek-v4.1-flash` 对话报 `4001`; 传 `20261124` 回完整 25 个可见模型且对话正常。
+  ⚠️ **不要用 `product.json` 的 `traeVersionCode=20250325` 替换**: 那是旧值, 会退化成旧模型集合。
+  新 version-code 只能靠官方客户端抓包拿到(服务端下发, 安装包里搜不到)。
   要随客户端版本一起更新这两个值, **不要只改其中一个**。
 * `x-device-type`、`x-os-version`、`x-device-cpu`(设备指纹三头): **必须取运行时真实值**,
   与登录上报的设备信息同源(`x-device-type` = 当前系统 `linux`/`windows`/`mac`,
@@ -97,7 +103,7 @@
   改回运行时真实值后恢复。`machine_id`/`device_id` 仍用凭证里的登录绑定值,
   **绝不能照抄抓包值**(会与 JWT 设备绑定校验冲突)。
 * 官方固定头(方案1补齐, 与明文分支兼容): `x-ide-version-type: stable`、`package-type: stable_cn`、
-  `app-version: 3.4.30`、`x-user-region: CN`、`x-device-brand: 20216`(= slardarAid)、`x-harness: 1`。
+  `app-version: 3.4.42`、`x-user-region: CN`、`x-device-brand: 20216`(= slardarAid)、`x-harness: 1`。
 * 追踪三头共用同一 trace id: `traceparent: 00-<32hex>-<16hex>-01`、
   `x-custom-trace-id: <32hex>`、`x-flow-traceparent: 04-<32hex>-<16hex>-01`(抓包验证)。
 * `x-machine-id`/`x-device-id` 不强制, 用凭证里的登录绑定值(同上, 不照抄抓包)。
@@ -164,7 +170,7 @@
 
 * 端点: `POST https://api.trae.cn/trae/api/v3/oauth/ExchangeToken`(无认证)。
   来源: 抓包
-* body: `{ClientID, ClientSecret:"", RefreshToken, DeviceInfo{...}, DeviceProof{...}, IDEVersion:"3.4.30"}`。
+* body: `{ClientID, ClientSecret:"", RefreshToken, DeviceInfo{...}, DeviceProof{...}, IDEVersion:"3.4.42"}`。
 * `DeviceProof` 签名: `["POST","/trae/api/v3/oauth/ExchangeToken",ClientID,RefreshToken,
   Timestamp,Nonce].join("\n")`, 用设备私钥 ECDSA-SHA256 → DER → 标准 base64。
   **注意 signing payload 是 RefreshToken 本身**, 不是 JSON body。
@@ -263,6 +269,30 @@
 * 触发后可在数小时内持续失败（窗口级限制），并非瞬时抖动——故重试只做一次，
   靠退避碰运气，**不能指望重试解决持续限流**。持续 4011 时应等上游窗口重置。
 * 官方客户端对 `4011` 的行为未知（无同账号对照），但本项目按「限流」处理并映射成 429。
+
+### `4011` / `4001` 的两种变体(2026-12-23 实测)
+
+上游的 `4011` 有**两个 message 变体**，它们**不是**同一个故障：
+
+| 变体 | HTTP | body | 含义 |
+|---|---|---|---|
+| A | 200 | `{"code":4011,"message":"We're sorry, your requests have exceeded the rate limit. Please wait and try again later."}` | 限流(流内 `event:error`) |
+| B | 403 | `{"code":4011,"message":"access_rejected [U002]"}` | 准入拒绝(非流内，直接 HTTP 错误体) |
+
+⚠️ 变体 B 的 HTTP 状态是 **403**，而 401/403 在 [`map_http_error`] 里都映射成 `Unauthorized`(→ 401)，
+所以**变体 B 在下游看起来像“凭证失效”**，但它其实不是鉴权问题(同一凭证的目录/余额/签到都正常)。
+
+* 变体 B 的成因: 上游准入网关对**单次请求**的判定，与账号配额无关。
+  实测同一请求体、同一凭证，**密集连续 30 次全部成功**，隔 2~3s 发则约 20~30% 命中 403。
+  ⇒ 更像「上游 LB 节点的准入策略不一致」或「请求去重/防重放」，
+  **不是**本项目的请求构造 Bug。
+* 与版本常量**无关**: 实测 `x-app-version` 取 `3.4.30` 与 `3.4.42` 成功率相同；
+  `x-*-version-code` 取 `20261124` 与 `20261203` 也相同。故维护版本时不必担心引入此故障。
+* 与 TLS/HTTP 版本**无关**: `reqwest`+rustls(HTTP/2) 与 `curl`+OpenSSL(HTTP/1.1、HTTP/2) 命中率相同。
+* 上游 `4001`(`"the param is invalid"`) 同样是**间歇性**的：同一请求体连续发有时 200 有时 4001。
+  ⇒ `4001` 也**不能**直接当成“参数写错了”，要结合重试结果判断。
+* ⚠️ 因此 `4001` 目前**不在重试名单**里(见 §7.2 第 3 条)——若要补，
+  须先确认「已产出内容后不重试」这条约束不被破坏。
 
 ### 不转发/放弃的上游能力
 

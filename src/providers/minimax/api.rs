@@ -72,7 +72,10 @@ pub const UA: &str = "MiniMaxCode";
 ///
 /// 与对话接口不同：目录接口要**桌面浏览器完整 UA**（§4 抓包），
 /// 对话接口用 `MiniMaxAgent`。
-pub const MODELS_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) MiniMax/3.1.16 Chrome/148.0.7778.280 Electron/42.11.16 Safari/537.36";
+///
+/// 易变：随客户端版本递增。`3.1.29` 的 `Chrome/148.0.7778.280` / `Electron/42.11.16`
+/// 来自解包后的 `MiniMax Code.exe`（`strings` 读版本串）。
+pub const MODELS_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) MiniMax/3.1.29 Chrome/148.0.7778.280 Electron/42.11.16 Safari/537.36";
 
 /// 构建 HTTP 客户端（OAuth / 签到 / 余额等一次性请求）。
 pub fn client() -> Result<reqwest::Client, reqwest::Error> {

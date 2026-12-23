@@ -12,12 +12,29 @@ pub const HOST_WEB: &str = "https://api.trae.cn";
 pub const HOST_CONSOLE: &str = "https://www.trae.cn";
 
 pub const CLIENT_ID: &str = "ono9krqynydwx5";
-pub const APP_VERSION: &str = "3.4.30";
+/// `x-app-version`（易变：随客户端版本递增）。
+///
+/// 来源: `resources/app/product.json` @ `"appVersion": "3.4.42"`（Linux x64 `2.3.122315`）。
+pub const APP_VERSION: &str = "3.4.42";
+/// `x-app-version-code`（易变）。
+///
+/// ⚠️ **官方客户端的 version-code 由服务端下发**，安装包里搜不到：
+/// `extensions/ai-completion/dist/extension.js` @ `t["x-ide-version-code"]=o.xVersionCode.toString()`，
+/// 取值来自 `getDomainConfig(region, scope)` 的 `versionCode`。
+/// 当前 `20261124` 来自官方客户端抓包，且经真实目录接口验证仍能取到完整模型目录，
+/// 故在拿到新的可信来源前**保持不变**（勿用 `product.json` 的 `traeVersionCode=20250325` 替换，
+/// 那是旧值，实测会退化成只有 6 个旧模型）。
 pub const APP_VERSION_CODE: &str = "20261124";
+/// `x-ide-version`（易变）。
+///
+/// 来源: `resources/app/product.json` @ `"version": "1.107.1"`。
 pub const IDE_VERSION: &str = "1.107.1";
+/// `x-ide-version-code`（易变）。同 [`APP_VERSION_CODE`]，二者必须一起更新。
 pub const IDE_VERSION_CODE: &str = "20261124";
 /// 安装包版本（tronBuildVersion），授权页 `plugin_version` 字段用它。
-pub const BUILD_VERSION: &str = "2.3.113839";
+///
+/// 来源: `resources/app/product.json` @ `"tronBuildVersion": "2.3.122315"`。
+pub const BUILD_VERSION: &str = "2.3.122315";
 
 pub const UA_TTNET: &str = "TraeClient/TTNet";
 pub const UA_VSCODE: &str = "VSCode 1.107.1 (Trae CN)";

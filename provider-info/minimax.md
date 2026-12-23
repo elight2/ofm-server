@@ -3,10 +3,47 @@
 > 只记录结论, 不记录分析过程。
 > 每条结论标明来源: `<模块名/包名>` + `@ "<可搜索锚点>"`; 抓包/实测结论写 `来源: 抓包` / `来源: 实测`。
 
-* 文档更新日期: 2026-12-08(版本核对 + 登录端点实测, 未重新解包)
-* 版本(安装包文件名里): `3.1.24`
-* 解包方式: 读客户端 TS 源码
-* 最新版客户端获取方式: 版本查询 `GET https://code.minimax.cn/v1/api/config/web/common_config?filter=agent_config,...` → `data.agent_config.cnX64WindowsDownloadUrl`(文件名里含版本); 当前 Windows x64 直链 `https://filecdn.minimax.chat/public/minimax-agent-prod/release/MiniMax%20Code%20Setup%203.1.24-x64.exe`
+* 文档更新日期: 2026-12-23(按最新版客户端解包复核: Windows NSIS 包 + `app.asar`)
+* 版本(安装包文件名里): `3.1.29`
+* 解包方式: Windows 包是 NSIS, 用 `7z x` 解出 `$PLUGINSDIR/app-64.7z`, 再解出 Electron `resources/app.asar`;
+  目录清单用自写脚本 `asar_x.js list/get/grep` 读(不整体落盘), 协议常量取
+  `node_modules/@mavis/oauth-core/dist/{contracts,endpoint-config,oauth-client}.js`、
+  `node_modules/@mavis/local-runtime-v2/dist/service/model-system/official-model-config-sync.js`、
+  `node_modules/@mavis/shared/dist/minimax-code-user-agent.js`、`dist/main/utils/tool.js`。
+* 最新版客户端获取方式: 版本查询 `GET https://code.minimax.cn/v1/api/config/web/common_config?filter=agent_config,...` → `data.agent_config.cnX64WindowsDownloadUrl`(文件名里含版本); 当前 Windows x64 直链 `https://filecdn.minimax.chat/public/minimax-agent-prod/release/MiniMax%20Code%20Setup%203.1.29-x64.exe`
+
+## 解包复核(2026-12-23, 3.1.29)
+
+* 客户端版本: `resources/app/package.json` @ `"name": "@mmx-agent/electron", "version": "3.1.29"`。
+* 桌面 UA(目录接口用): `MiniMax Code.exe` 里 `Chrome/148.0.7778.280` / `Electron/42.11.16`
+  → 拼成 `…MiniMax/3.1.29 Chrome/148.0.7778.280 Electron/42.11.16 Safari/537.36`。
+  ⚠️ `Chrome`/`Electron` 版本号**未变**, 只有 `MiniMax/<版本>` 随客户端递增。
+* OAuth 契约**未变**: `node_modules/@mavis/oauth-core/dist/contracts.js`
+  @ `MCODE_OAUTH_CLIENT_ID = 'mcode-public'` / `MCODE_OAUTH_SCOPES = ['agent.default']` /
+  `MCODE_OAUTH_AUDIENCE = 'agent-backend'`。
+* OAuth 端点**未变**: `node_modules/@mavis/oauth-core/dist/endpoint-config.js`
+  @ `prod: 'https://account.minimax.cn'` /
+  `deviceAuthorizationEndpoint: \`${accountOrigin}/oauth2/device/code\`` /
+  `tokenEndpoint: \`${accountOrigin}/oauth2/token\`` / `revocationEndpoint: \`${accountOrigin}/oauth2/revoke\``。
+* 设备码轮询: `node_modules/@mavis/oauth-core/dist/oauth-client.js`
+  @ `const intervalSec = usesAccountUserCodePolling && rawInterval !== undefined ? rawInterval / 1_000 : (rawInterval ?? 5);`
+  —— 服务端下发 `interval`(秒), 缺省 5; `slow_down` 时 `intervalMs += 5_000`。
+  本实现按响应里的 `interval` 轮询(实测服务端下发 3s), `slow_down` 时 `interval += 5`。
+* 模型目录路径与 query **未变**: `official-model-config-sync.js`
+  @ `const url = new URL('/mavis/api/v1/models', managedBaseUrl); url.searchParams.set('region', region); url.searchParams.set('buildEnv', buildEnv);`。
+* 对话 baseURL **未变**: `node_modules/@mavis/config/dist/managed-preset-urls.js`
+  @ `'cn-prod': 'https://code.minimax.cn/mavis/api/v1/llm/v1'` 与
+  `urls.add('https://agent.minimax.cn/mavis/api/v1/llm/v1')`(实际对话域名)。
+* 余额端点**未变**: `node_modules/@mavis/local-runtime-v2/dist/service/subscription-quota/subscription-quota.js`
+  @ `'/matrix/api/v1/commerce/get_membership_info'`。
+* 签到端点**未变**: `out/_next/static/chunks/82758-*.js`
+  @ `get("/minimax-cloud/api/v1/signin/status")` / `post("/minimax-cloud/api/v1/signin/claim",{})`。
+* 对话/账号侧 UA 标识**未变**: `node_modules/@mavis/shared/dist/minimax-code-user-agent.js`
+  @ `export const MINIMAX_CODE_USER_AGENT = 'MiniMaxCode';`。
+  ⇒ 托管协议请求(对话等)的 UA 固定为 `MiniMaxCode`(不带版本号), **不随客户端版本变**。
+  另有 `dist/main/utils/tool.js` @ `getStandardUserAgent()` 用
+  `electron.app.userAgentFallback.replace(/@mmx-agent\/electron\/[\d.]+\s+/, '').replace(/\s+Electron\/[\d.]+/, '')`,
+  产出 `MiniMaxAgent Mozilla/5.0 (…) … Chrome/… Safari/…`(去 Electron 标识)。
 
 ## 登录
 
@@ -41,6 +78,8 @@
 
 * 端点: `GET https://agent.minimax.cn/mavis/api/v1/models?region=cn&buildEnv=prod`。
 * 头: `authorization: Bearer <access_token>` + `accept: application/json` + `user-agent: <Electron 桌面 UA>`。
+  桌面 UA = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) MiniMax/<版本> Chrome/<版本> Electron/<版本> Safari/537.36`
+  (易变: 客户端版本号随发布递增, 当前 `3.1.29` + `Chrome/148.0.7778.280` + `Electron/42.11.16`)。
 * 目录接口**不带** `x-api-key`/`anthropic-version`/`x-mavis-*`; UA 是完整浏览器 UA 而非 `MiniMaxAgent`。
   两个 query 参数必须带。
 * 响应: `{version, ttlSeconds:300, providers:[{providerId, config:{models:{...}, model_order, whitelist, options}}]}`。

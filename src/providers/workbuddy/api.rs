@@ -62,11 +62,18 @@ pub const DOMAIN: &str = "www.workbuddy.cn";
 ///
 /// **必需**：上游 `/v3/config` 会校验 UA，缺失或不是 WorkBuddy 品牌 UA 时
 /// 回 `code=12403`（`check ua, get coding copilot version error`）。
-/// 官方取值是 `WorkBuddy/<版本>`（见 `buildWorkbuddyBrandUserAgent`）。
-pub const UA: &str = "WorkBuddy/5.12.3";
+/// 官方取值是 `WorkBuddy/<版本>`（来源: `main/connector-harness-marketplace.js`
+/// @ `` `User-Agent`:`WorkBuddy/${ms.WORKBUDDY_CLIENT_VERSION}` ``，
+/// 其中 `WORKBUDDY_CLIENT_VERSION` 取 `process.env.WORKBUDDY_APP_VERSION`，
+/// 而 `WORKBUDDY_APP_VERSION` = `electron.app.getVersion()` = 桌面端 `package.json` 的 `version`）。
+///
+/// 易变：随客户端版本递增。当前 `5.13.2`。
+pub const UA: &str = "WorkBuddy/5.13.2";
 
 /// 客户端版本（`X-IDE-Version` 头用）。
-pub const CLIENT_VERSION: &str = "5.12.3";
+///
+/// 来源: `resources/app/package.json` @ `"version": "5.13.2"`。
+pub const CLIENT_VERSION: &str = "5.13.2";
 
 /// 官方客户端标识（`X-IDE-Type` / `X-IDE-Name`）。
 pub const IDE_NAME: &str = "WorkBuddy";

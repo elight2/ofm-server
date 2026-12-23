@@ -95,12 +95,12 @@ impl TraeProvider {
         vec![
             ("user-agent", UA_TTNET.to_string()),
             ("authorization", format!("Cloud-IDE-JWT {token}")),
-            // 抓包实测 x-ide-version 与 x-app-version 同为 3.4.30（文档写 1.107.1 有误）。
+            // 抓包实测 x-ide-version 与 x-app-version 同为 3.4.42（文档写 1.107.1 有误）。
             ("x-app-version", APP_VERSION.to_string()),
             ("x-app-version-code", APP_VERSION_CODE.to_string()),
             ("x-ide-version", APP_VERSION.to_string()),
             // ⚠️ version-code 是上游模型目录/新模型可用的闸门：20260212 只回 6 个旧模型
-            // 且新模型对话报 4001；20261124(最新客户端) 回完整 21 个(17 普通 + 4 VIP)。
+            // 且新模型对话报 4001；20261124 回完整 25 个可见模型。
             // 实测见 provider-info/trae.md「对话」。
             ("x-ide-version-code", IDE_VERSION_CODE.to_string()),
             // 以下 4 个是官方客户端固定头（方案1 补齐，贴近官方请求指纹）。

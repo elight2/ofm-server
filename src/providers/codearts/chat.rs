@@ -27,11 +27,11 @@ pub const CHAT_PATH: &str = "/api/v2/chat/completions";
 ///
 /// 官方 kernel 用 SDK 的 UA（`huaweicloud-usdk-nodejs/3.0`），扩展用
 /// `codearts/<客户端版本>`（打包脚本里写死）。二者都不校验，这里跟随官方扩展形态。
-pub const CHAT_UA: &str = "codearts/126.11.4-20261203154404 (ofm-server)";
+pub const CHAT_UA: &str = "codearts/126.12.2-20261218165442 (ofm-server)";
 /// `x-ot-client-version`：官方 kernel 在 CLI 模式下固定用打包时的客户端版本常量。
 ///
-/// 易变：随客户端版本递增。Windows x64 `26.11.400` 是 `126.11.4-20261203154404`。
-pub const CLIENT_VERSION: &str = "126.11.4-20261203154404";
+/// 易变：随客户端版本递增。Windows x64 `26.12.200` 是 `126.12.2-20261218165442`。
+pub const CLIENT_VERSION: &str = "126.12.2-20261218165442";
 /// `x-ot-client-type`：官方 kernel 在 CLI 模式（`ma === "cli"`）固定为 `CLI`。
 pub const CLIENT_TYPE: &str = "CLI";
 const DEFAULT_MAX_TOKENS: u64 = 65536;
@@ -399,7 +399,7 @@ mod tests {
     #[test]
     fn 客户端指纹常量与官方一致() {
         assert_eq!(CLIENT_TYPE, "CLI");
-        assert_eq!(CLIENT_VERSION, "126.11.4-20261203154404");
+        assert_eq!(CLIENT_VERSION, "126.12.2-20261218165442");
         assert!(CHAT_UA.contains(CLIENT_VERSION));
     }
 

@@ -3,21 +3,25 @@
 > 只记录结论, 不记录分析过程。
 > 每条结论标明来源: `<模块名/包名>` + `@ "<可搜索锚点>"`; 抓包/实测结论写 `来源: 抓包` / `来源: 实测`。
 
-* 文档更新日期: 2026-12-08
-* 版本(安装包文件名里): `26.11.400`(Windows x64)
+* 文档更新日期: 2026-12-23
+* 版本(安装包文件名里): `26.12.200`(Windows x64)
 * 解包方式: 解包读打包 JS + 明文 curl 实测(本机 x86_64, 安装包 arm64, **从未运行官方客户端, 无抓包**)
-* 最新版客户端获取方式: 无独立版本接口, 抓下载页 `https://codearts.huaweicloud.com/download.html` 解析 `latest/` 文件名里的版本号; 当前 Windows x64 直链 `https://codearts-agent-obs-cdn.huaweicloud.com/codearts/ai/latest/codearts-agent-x64-26.11.400-6a3edb4.exe`
+* 最新版客户端获取方式: 无独立版本接口, 抓下载页 `https://codearts.huaweicloud.com/download.html` 解析 `latest/` 文件名里的版本号; 当前 Windows x64 直链 `https://codearts-agent-obs-cdn.huaweicloud.com/codearts/ai/latest/codearts-agent-x64-26.12.200-4447d67.exe`
 
 ## 打包版本对照
 
 | 客户端 | 扩展 `package.json` `version` | 内核客户端版本常量 | `x-ot-client-version` |
 |---|---|---|---|
-| Windows x64 `26.11.400` | `26.11.400` | `126.11.4-20261203154404` | `126.11.4-20261203154404` |
+| Windows x64 `26.12.200` | `26.12.200` | `126.12.2-20261218165442` | `126.12.2-20261218165442` |
 
-* 早期批次(如 Windows `26.11.302`)扩展与内核版本号不同, 现批次**同号**。来源: `huaweicloud.codearts-snap/package.json` @ `"version": "26.11.400"`、`resources/app/out/...` @ `Ma="126.11.4-20261203154404"`。
-* `plugin-version` = 扩展 `package.json` 的 `version`（官方 kernel 的 `Md.plugin_version`）。
-* `x-ot-client-version` = 内核打包时的客户端版本常量（官方 kernel 的 `_a`/`Ga`）,
+* 早期批次(如 Windows `26.11.302`)扩展与内核版本号不同, 现批次**同号**。来源: `huaweicloud.codearts-snap/package.json` @ `"version": "26.12.200"`、`resources/app/extensions/huaweicloud.codearts-snap/agentkernelServer-linux-x64` @ `No="126.12.2-20261218165442"`。
+* ⚠️ 内核常量要从**原生内核二进制**里读(`strings agentkernelServer-linux-x64 | rg -o '126\.[0-9.]+-[0-9]{14}'`),
+  扩展侧的 `out/extension.js` 只含 SDK 版本串 `@ "@cloud/agentkernel-plugin-sdk","version":"126.12.2-20261218165442"`。
+* `plugin-version` = 扩展 `package.json` 的 `version`(官方 kernel 的 `Md.plugin_version`)。
+* `x-ot-client-version` = 内核打包时的客户端版本常量(官方 kernel 的 `_a`/`Ga`),
   官方在 **CLI 模式**下固定用它, 不取全局配置里的 `clientVersion`。
+  来源: `out/extension.js` @ `"x-ot-client-version":Zr(!1)`, 而 `function Zr(t=!0){return Mm=Mm??dl(),t?`Vscode_${Mm.version}`:Mm.version}`
+  —— `Zr(!1)` 即取 `package.json` 的 `version`。
 * ⚠️ 这两个常量**随客户端版本递增**, 换版本后须重新解包核对。
 
 ## 登录
@@ -91,7 +95,7 @@
   * `X-Security-token` = `security_token`(参与签名)
   * `X-Language` = `zh`/`en`
   * `model-id`/`model-name` = 模型 id/名称
-  * `x-ot-client-type`/`x-ot-client-version`/`x-ot-function` = CLI 固定 `CLI`/`126.11.4-20261203154404`/`agent-tui`(易变: 版本常量, 见 §打包版本对照)
+  * `x-ot-client-type`/`x-ot-client-version`/`x-ot-function` = CLI 固定 `CLI`/`126.12.2-20261218165442`/`agent-tui`(易变: 版本常量, 见 §打包版本对照)
   * `x-ot-trace-id`/`x-ot-span-id`/`x-snap-traceid`/`x-ot-session-id`/`user-session-id`/`user-msg-id`/`created-time` 缺失则随机 UUID 或空串
   * `Content-Type: application/json`
 * 签名器补 `Host`、`X-Sdk-Date`、`X-Sdk-Content-Sha256`、`Authorization`。
