@@ -1,6 +1,6 @@
 //! 通用 JSONL 日志：读取与按条数裁剪。
 //!
-//! `claim.log` / `balance.log` 的落盘逻辑原本各写一份；这里只保留与记录结构
+//! `claim.log` 的落盘逻辑；这里只保留与记录结构
 //! 无关的部分（追加、超限压缩、原子替换），具体解析仍由调用方负责。
 
 use std::io::{BufRead, BufReader, Write};

@@ -79,7 +79,7 @@ pub enum Command {
 /// `clear` 的清空目标。
 #[derive(Debug, Subcommand)]
 pub enum ClearTarget {
-    /// 清空所有 log 文件（`claim.log` / `balance.log`）
+    /// 清空所有 log 文件（`claim.log`）
     Log,
     /// 清空所有凭证文件（`credential.toml`，需要全部重新登录）
     Credential,

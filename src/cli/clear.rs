@@ -3,7 +3,7 @@
 //! 两个子命令都**遍历 `providers/` 下的全部供应商目录**（而非注册表），
 //! 这样对已下线或拼错名字的残留目录也能一并清理：
 //!
-//! * `clear log`：删除 `providers/<id>/` 下的 `claim.log` 与 `balance.log`
+//! * `clear log`：删除 `providers/<id>/` 下的 `claim.log`
 //!   （以及写盘中途残留的 `*.log.tmp` 临时文件）。
 //! * `clear credential`：删除 `providers/<id>/credential.toml`
 //!   （以及残留的 `credential.toml.tmp`），之后需要重新 `login`。
@@ -15,12 +15,9 @@ use std::path::Path;
 
 use crate::core::paths::{CREDENTIAL_FILE, PROVIDERS_DIR, provider_dir};
 
-/// 清空全部供应商的日志文件（`claim.log` / `balance.log`）。
+/// 清空全部供应商的日志文件（`claim.log`）。
 pub fn logs(root: std::path::PathBuf) -> anyhow::Result<()> {
-    let mut targets = vec![
-        crate::core::claimlog::FILE.to_string(),
-        crate::core::balancelog::FILE.to_string(),
-    ];
+    let mut targets = vec![crate::core::claimlog::FILE.to_string()];
     // 写盘中断残留的临时文件（`claim.log.tmp` 等），一并清掉。
     let tmp_files: Vec<String> = targets.iter().map(|f| format!("{f}.tmp")).collect();
     targets.extend(tmp_files);

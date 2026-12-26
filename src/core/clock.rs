@@ -21,7 +21,7 @@ pub fn now_millis() -> i64 {
 /// 当前 UTC 时间，RFC 3339（`2026-11-15T09:44:19Z`）。
 ///
 /// 用 UTC 而非本地时间：`time` crate 未启用 `local-offset` feature（须改依赖）。
-/// 签到记录、余额记录共用这一份时间口径。
+/// 签到记录使用这一份时间口径。
 pub fn now_rfc3339() -> String {
     time::OffsetDateTime::now_utc()
         .format(&time::format_description::well_known::Rfc3339)

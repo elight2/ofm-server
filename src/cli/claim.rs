@@ -44,10 +44,7 @@ pub async fn claim_all(registry: &Registry, root: &Path) {
 
 /// 签到单个供应商。结果均写一条 `claim.log`。
 ///
-/// 签到后无论成功/跳过/失败，都补记一条余额到 `balance.log`（只记时间+余额，
-/// 不记签到结果），捕捉签到前后的余额跳动。
-///
-/// 自动签到与手动 `claim` 都走本函数，故两条路径都会记录余额。
+/// 自动签到与手动 `claim` 都走本函数。
 pub async fn claim_one(provider: &Arc<dyn Provider>, root: &Path) {
     {
         let id = provider.id();
@@ -92,8 +89,7 @@ pub async fn claim_one(provider: &Arc<dyn Provider>, root: &Path) {
         record(root, id, code, reason, detail, balance, delta);
     }
 
-    // 签到后补记余额：只记时间+余额，与签到结果无关，失败也不影响签到本身。
-    crate::core::balancelog::record(provider.as_ref(), root).await;
+    // 签到记录写完后返回，不影响签到本身。
 }
 
 /// 追加一条签到记录；写盘失败只记日志，不影响签到本身。
