@@ -82,13 +82,31 @@ impl WorkBuddyProvider {
     }
 
     /// 对话请求头（身份 + 归属/风控）。
-    fn chat_headers(&self, cred: &Credential) -> Vec<(&'static str, String)> {
+    fn chat_headers(&self, cred: &Credential, request_id: &str) -> Vec<(&'static str, String)> {
         api::chat_headers(
             &cred.access_token,
             &cred.domain,
             &cred.uid,
             &cred.enterprise_id,
+            request_id,
         )
+    }
+
+    /// 强制用 refresh token 续期并落盘（不看过期窗口）。
+    ///
+    /// 对话请求在**发出前**已按过期窗口续期，但上游仍可能在边缘层提前吊销
+    /// access token（返回裸 401 HTML）。官方 CLI 收到 401 后会调用
+    /// `refreshRunAuth` 换新令牌并重放原请求一次；这里对齐该行为。
+    /// 必须与自动刷新共用 `refresh_lock`，避免 refresh token 轮换冲突。
+    async fn force_refresh(&self, cred: &Credential) -> Result<Credential, ProviderError> {
+        let _guard = self.refresh_lock.lock().await;
+        let new = refresh::refresh(&self.client, cred)
+            .await
+            .map_err(ProviderError::from)?;
+        new.store(&self.root)
+            .map_err(|e| ProviderError::Other(format!("保存续期凭证失败: {e}")))?;
+        tracing::info!("[workbuddy] 401 后强制续期成功，已写回凭证");
+        Ok(new)
     }
 }
 
@@ -133,37 +151,53 @@ impl Provider for WorkBuddyProvider {
 
     /// 对话（上游恒回 SSE）。
     async fn chat(&self, req: ChatRequest) -> Result<EventStream, ProviderError> {
-        let cred = self.live_credential().await?;
+        let mut cred = self.live_credential().await?;
+        let request_id = crate::core::text::uuid_v4();
 
-        let body = chat::build_body(&req);
-        let url = format!("{}{}", api::HOST, api::CHAT_PATH);
+        // 401 → 强制续期 → 用新令牌重放**恰好一次**（对齐官方 CLI 的
+        // `kind:"authentication"` 重试）。refresh token 本身已被吊销时
+        // `force_refresh` 直接失败并提示重新登录，不会形成重试风暴。
+        for attempt in 0..2 {
+            let body = chat::build_body(&req);
+            let url = format!("{}{}", api::HOST, api::CHAT_PATH);
 
-        let payload = serde_json::to_vec(&body)
-            .map_err(|e| ProviderError::Other(format!("序列化请求体失败: {e}")))?;
-        let mut http = self.chat_client.post(&url).body(payload);
-        for (k, v) in self.chat_headers(&cred) {
-            http = http.header(k, v);
+            let payload = serde_json::to_vec(&body)
+                .map_err(|e| ProviderError::Other(format!("序列化请求体失败: {e}")))?;
+            let mut http = self.chat_client.post(&url).body(payload);
+            for (k, v) in self.chat_headers(&cred, &request_id) {
+                http = http.header(k, v);
+            }
+
+            let resp = http.send().await?;
+            let status = resp.status();
+            if status == reqwest::StatusCode::UNAUTHORIZED && attempt == 0 {
+                let text = resp.text().await.unwrap_or_default();
+                tracing::warn!(
+                    "[workbuddy] 对话收到 401（{}），尝试续期后重放一次",
+                    crate::core::text::truncate_chars(&text, 120)
+                );
+                cred = self.force_refresh(&cred).await?;
+                continue;
+            }
+            if !status.is_success() {
+                let text = resp.text().await.unwrap_or_default();
+                return Err(map_http_error(status.as_u16(), &text));
+            }
+
+            // 认证失效时上游回的是 JSON 业务信封（不是 SSE），必须在这里拦下。
+            if let Some(ct) = resp.headers().get(reqwest::header::CONTENT_TYPE)
+                && !ct.to_str().unwrap_or("").contains("event-stream")
+            {
+                let text = resp.text().await.unwrap_or_default();
+                return Err(map_http_error(status.as_u16(), &text));
+            }
+
+            let mut parser = stream::FrameParser::new();
+            return Ok(crate::core::stream::drive(resp.bytes_stream(), move |ev| {
+                parser.parse(ev)
+            }));
         }
-
-        let resp = http.send().await?;
-        let status = resp.status();
-        if !status.is_success() {
-            let text = resp.text().await.unwrap_or_default();
-            return Err(map_http_error(status.as_u16(), &text));
-        }
-
-        // 认证失效时上游回的是 JSON 业务信封（不是 SSE），必须在这里拦下。
-        if let Some(ct) = resp.headers().get(reqwest::header::CONTENT_TYPE)
-            && !ct.to_str().unwrap_or("").contains("event-stream")
-        {
-            let text = resp.text().await.unwrap_or_default();
-            return Err(map_http_error(status.as_u16(), &text));
-        }
-
-        let mut parser = stream::FrameParser::new();
-        Ok(crate::core::stream::drive(resp.bytes_stream(), move |ev| {
-            parser.parse(ev)
-        }))
+        unreachable!("401 重放循环最多两轮，第二轮必返回")
     }
 
     /// 每日签到。

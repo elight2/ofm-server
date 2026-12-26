@@ -9,11 +9,11 @@ auto_refresh = true
 refresh_interval = 36
 # 签到间隔(h)
 claim_interval = 6
-# 余额记录间隔(min)
-balance_record_interval = 30
 
 # 最小请求间隔(ms)
 min_request_interval = 2000
+# 同一供应商同时在途（流式响应未结束）的对话请求上限，0 = 不限
+max_in_flight = 4
 
 # 允许的api keys(空则不检查)
 api_keys = []

@@ -41,11 +41,12 @@ impl AppState {
         registry: Arc<Registry>,
         root: PathBuf,
         min_interval: Duration,
+        max_in_flight: usize,
         api_keys: auth::ApiKeys,
     ) -> Self {
         let throttles = registry
             .all()
-            .map(|p| (p.id(), Throttle::new(min_interval)))
+            .map(|p| (p.id(), Throttle::new(min_interval, max_in_flight)))
             .collect();
         Self {
             registry,
@@ -179,11 +180,13 @@ async fn chat_completions(State(app): State<AppState>, body: String) -> Response
         include_usage,
     };
 
-    // 节流：同一供应商两次请求的发出时刻至少相隔配置的间隔。
-    // 只延迟「发出」这一个动作，拿到许可后请求即发出并各自跑完，不构成串行。
-    if let Some(throttle) = app.throttles.get(provider_id.as_str()) {
-        throttle.acquire().await;
-    }
+    // 节流：同一供应商两次请求的发出时刻至少相隔配置的间隔；同时受在途
+    // 并发上限约束。permit 必须存活到整个响应流结束（见函数末尾）。
+    let _throttle_permit = if let Some(throttle) = app.throttles.get(provider_id.as_str()) {
+        throttle.acquire().await
+    } else {
+        crate::core::throttle::Permit::none()
+    };
 
     // 拿流；供应商层整体失败（未进入事件流）时直接映射 HTTP 错误。
     let events = match provider.chat(preq).await {
@@ -222,7 +225,13 @@ async fn chat_completions(State(app): State<AppState>, body: String) -> Response
 
     // 流式：SSE 编码。`[DONE]` 统一在流末尾发一次（含错误帧之后）。
     let out = translate::stream(ctx, first, rest);
-    let body = axum::body::Body::from_stream(frames_with_done(out));
+    // 把并发槽 permit 挂到输出流上：流被消费到结束（或客户端断开导致流被
+    // drop）时 permit 才 drop，槽位随之归还。
+    let guarded = futures_util::stream::unfold(
+        (out, Some(_throttle_permit)),
+        |(mut out, permit)| async move { out.next().await.map(|item| (item, (out, permit))) },
+    );
+    let body = axum::body::Body::from_stream(frames_with_done(guarded));
 
     Response::builder()
         .status(StatusCode::OK)

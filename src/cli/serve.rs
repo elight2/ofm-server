@@ -1,8 +1,7 @@
-//! `ofm-server`：启动服务 + 自动签到 / 自动刷新令牌 / 自动记录余额。
+//! `ofm-server`：启动服务 + 自动签到 / 自动刷新令牌。
 //!
-//! 三项定时任务都是**每个供应商各一个独立计时循环**，间隔取全局配置：
-//! `claim_interval`（小时）、`refresh_interval`（小时）与
-//! `balance_record_interval`（分钟）。
+//! 两项定时任务都是**每个供应商各一个独立计时循环**，间隔取全局配置：
+//! `claim_interval`（小时）与 `refresh_interval`（小时）。
 //!
 //! 刷新循环另受 `auto_refresh` 开关控制：关闭时**完全不启动**刷新循环，
 //! 但供应商用 token 前的「已过期则续期」（[`crate::core::credential::renew_if_expired`]）
@@ -24,9 +23,10 @@ pub async fn run(root: PathBuf) -> anyhow::Result<()> {
     // 间隔先校验：非法配置在启动时就报错，不进入「服务已起、定时任务没跑」的半状态。
     let claim_interval = config.claim_interval()?;
     let refresh_interval = config.refresh_interval()?;
-    let balance_interval = config.balance_record_interval()?;
     // 对话请求的最小发出间隔（0 = 不限）。
     let min_request_interval = config.min_request_interval()?;
+    // 同一供应商在途对话请求上限（0 = 不限）。
+    let max_in_flight = config.max_in_flight;
 
     let registry = Arc::new(providers::build_registry(&root)?);
 
@@ -64,20 +64,12 @@ pub async fn run(root: PathBuf) -> anyhow::Result<()> {
     } else {
         tracing::info!("自动刷新令牌已关闭（auto_refresh = false）");
     }
-    tracing::info!("余额记录间隔 {} 分钟", balance_interval.as_secs() / 60);
-    let balance_root = root.clone();
-    spawn_per_provider(&registry, balance_interval, false, move |provider| {
-        let root = balance_root.clone();
-        async move {
-            crate::core::balancelog::record(provider.as_ref(), &root).await;
-            true
-        }
-    });
 
     let state = AppState::new(
         registry,
         root,
         min_request_interval,
+        max_in_flight,
         crate::server::auth::ApiKeys::from_config(config.api_keys()),
     );
     if state.api_keys.enabled() {
@@ -89,12 +81,17 @@ pub async fn run(root: PathBuf) -> anyhow::Result<()> {
         tracing::info!("未配置 api key，不校验下游请求");
     }
     if min_request_interval.is_zero() {
-        tracing::info!("对话请求不限速");
+        tracing::info!("对话请求不限发出间隔");
     } else {
         tracing::info!(
             "对话请求最小发出间隔 {}ms（每供应商独立计时）",
             min_request_interval.as_millis()
         );
+    }
+    if max_in_flight == 0 {
+        tracing::info!("对话请求不限在途并发");
+    } else {
+        tracing::info!("对话请求每供应商在途并发上限 {max_in_flight}");
     }
     server::run(state, &config).await?;
     Ok(())

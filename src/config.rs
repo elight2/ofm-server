@@ -49,20 +49,10 @@ pub const MIN_INTERVAL_HOURS: u64 = 1;
 /// 真要一年以上不签到，改代码比改配置更合适。
 pub const MAX_INTERVAL_HOURS: u64 = 24 * 365;
 
-/// 间隔类配置允许的下限（分钟）。低于此值视为配置错误。
-///
-/// 余额记录是分钟级任务（用户要「每过一段时间」记录），故下限比签到的小时级更细。
-pub const MIN_BALANCE_INTERVAL_MINUTES: u64 = 1;
-
 /// 最小请求间隔允许的上限（毫秒，10 分钟）。
 ///
 /// 再大就等于「几乎不能用」，多半是把毫秒当秒写了，故视为配置错误。
 pub const MAX_REQUEST_INTERVAL_MS: u64 = 10 * 60 * 1000;
-
-/// 余额记录间隔允许的上限（分钟，约一年）。
-///
-/// 与 [`MAX_INTERVAL_HOURS`] 同理：只为挡住溢出与明显的笔误。
-pub const MAX_BALANCE_INTERVAL_MINUTES: u64 = 60 * 24 * 365;
 
 /// 字段级默认：分别从示例文件读取，**不走** `Config::default()`。
 ///
@@ -88,12 +78,12 @@ fn default_refresh_interval() -> u64 {
     example().refresh_interval
 }
 
-fn default_balance_record_interval() -> u64 {
-    example().balance_record_interval
-}
-
 fn default_min_request_interval() -> u64 {
     example().min_request_interval
+}
+
+fn default_max_in_flight() -> usize {
+    example().max_in_flight
 }
 
 fn default_api_keys() -> Vec<String> {
@@ -224,11 +214,6 @@ pub struct Config {
     /// 登录令牌自动刷新间隔（小时）。所有供应商共用这一份。
     #[serde(default = "default_refresh_interval")]
     pub refresh_interval: u64,
-    /// 余额记录间隔（分钟）。所有供应商共用这一份。
-    ///
-    /// 定时任务与签到后都会按此节奏记录余额，供 `status` 展示最后一次余额增加。
-    #[serde(default = "default_balance_record_interval")]
-    pub balance_record_interval: u64,
     /// 同一供应商两次对话请求的**最小发出间隔**（毫秒）。0 = 不限。
     ///
     /// 基准是「请求发出的时刻」，**不是**「上一个请求结束的时刻」：两个请求
@@ -236,6 +221,14 @@ pub struct Config {
     /// [`crate::core::throttle`]）。只影响 `/v1/chat/completions`。
     #[serde(default = "default_min_request_interval")]
     pub min_request_interval: u64,
+    /// 同一供应商**同时在途**的对话请求上限（已发出但响应流未结束）。
+    /// 0 = 不限制。
+    ///
+    /// 仅限制发出间隔时，agent 客户端可在前一个 SSE 流未结束时继续开新
+    /// 轮次，在途请求越积越多；该选项把并发槽总数钉死。槽满后新请求排队
+    /// 等待，不报错。只影响 `/v1/chat/completions`。
+    #[serde(default = "default_max_in_flight")]
+    pub max_in_flight: usize,
     /// 允许的下游 api key。**空数组表示不校验**。
     ///
     /// 非空时，请求须带 `Authorization: Bearer <key>`，与其中任一项完全相等
@@ -285,13 +278,6 @@ impl Config {
         interval("refresh_interval", self.refresh_interval)
     }
 
-    /// 余额记录间隔。全局一份，所有供应商共用。
-    ///
-    /// 单位分钟；超出范围视为配置错误。
-    pub fn balance_record_interval(&self) -> Result<Duration, ConfigError> {
-        interval_minutes("balance_record_interval", self.balance_record_interval)
-    }
-
     /// 同一供应商对话请求的最小发出间隔。
     ///
     /// 单位毫秒，0 表示不限制。上限只为挡住明显的笔误（如把毫秒当秒写成
@@ -325,19 +311,6 @@ fn interval(key: &'static str, hours: u64) -> Result<Duration, ConfigError> {
         });
     }
     Ok(Duration::from_secs(hours * 3600))
-}
-
-/// 分钟 → 时长的统一校验。余额记录间隔专用。
-fn interval_minutes(key: &'static str, minutes: u64) -> Result<Duration, ConfigError> {
-    if !(MIN_BALANCE_INTERVAL_MINUTES..=MAX_BALANCE_INTERVAL_MINUTES).contains(&minutes) {
-        return Err(ConfigError::IntervalOutOfRange {
-            key,
-            hours: minutes,
-            min: MIN_BALANCE_INTERVAL_MINUTES,
-            max: MAX_BALANCE_INTERVAL_MINUTES,
-        });
-    }
-    Ok(Duration::from_secs(minutes * 60))
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -382,7 +355,6 @@ mod tests {
         assert_eq!(c.host.to_string(), "127.0.0.1");
         assert_eq!(c.claim_interval, 6);
         assert_eq!(c.refresh_interval, 36);
-        assert_eq!(c.balance_record_interval, 30);
         assert_eq!(c.min_request_interval, 2000);
         assert!(c.auto_refresh);
     }
@@ -397,10 +369,6 @@ mod tests {
         assert_eq!(from_default.claim_interval, from_str.claim_interval);
         assert_eq!(from_default.auto_refresh, from_str.auto_refresh);
         assert_eq!(from_default.refresh_interval, from_str.refresh_interval);
-        assert_eq!(
-            from_default.balance_record_interval,
-            from_str.balance_record_interval
-        );
         assert_eq!(
             from_default.min_request_interval,
             from_str.min_request_interval
@@ -433,14 +401,12 @@ mod tests {
         // 新键仍在
         assert!(t.contains("claim_interval = 6"));
         assert!(t.contains("refresh_interval = 36"));
-        assert!(t.contains("balance_record_interval = 30"));
         assert!(t.contains("min_request_interval = 2000"));
         // 模板本身可解析
         let c = parse(&t).unwrap();
         assert_eq!(c.port, 3060);
         assert_eq!(c.claim_interval, 6);
         assert_eq!(c.refresh_interval, 36);
-        assert_eq!(c.balance_record_interval, 30);
         assert!(c.auto_refresh);
     }
 
@@ -479,28 +445,6 @@ mod tests {
         assert_eq!(
             c.refresh_interval().unwrap(),
             Duration::from_secs(8760 * 3600)
-        );
-    }
-
-    /// 余额记录间隔以分钟计，单位与小时级间隔不同。
-    #[test]
-    fn 余额记录间隔以分钟计() {
-        let c = parse("balance_record_interval = 30\n").unwrap();
-        assert_eq!(
-            c.balance_record_interval().unwrap(),
-            Duration::from_secs(30 * 60)
-        );
-        // 默认 30 分钟
-        assert_eq!(Config::default().balance_record_interval, 30);
-    }
-
-    /// 余额记录间隔过小必须报错，不静默纠正。
-    #[test]
-    fn 余额记录间隔过小报错() {
-        let c = parse("balance_record_interval = 0\n").unwrap();
-        let err = c.balance_record_interval().unwrap_err();
-        assert!(
-            err.to_string().contains("balance_record_interval") && err.to_string().contains('0')
         );
     }
 

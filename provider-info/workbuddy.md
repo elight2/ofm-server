@@ -26,7 +26,8 @@
   而 `WORKBUDDY_APP_VERSION` 在 `main/main-bootstrap.js` @ `process.env.WORKBUDDY_APP_VERSION=e.appVersion;`,
   `e.appVersion` = `electron.app.getVersion()`(见 `main/index.js` @ `appVersion:electron.app.getVersion()`) = `5.13.2`。
   ⇒ UA 恒为 `WorkBuddy/5.13.2`, **不是** `buildWorkbuddyBrandUserAgent`(该名字在 5.13.2 里已不存在, 勿再引用)。
-* `X-IDE-Type`/`X-IDE-Name`/`X-Product` 恒为 `WorkBuddy`; `X-IDE-Version` 取 `platformVersion`(同 `productVersion`)。
+* `X-IDE-Type`/`X-IDE-Name` 恒为 `WorkBuddy`; `X-IDE-Version` 取 `platformVersion`(同 `productVersion`)。
+  对话侧 `X-Product` 是 `SaaS`(网关 `deploymentType || "SaaS"`, 个人版 deploymentType 缺省), 不是 `WorkBuddy`。
 * 业务码**未变**: `main/app-config-keys.js` @ `Ie=new Set([11217,12151])`(登录未就绪);
   `main/sandbox-file-access.js` @ `11128:请求被拦截,请重新发送`。
 * 登录路由**未变**: `main/app-config-keys.js` @ `` {id:`login.state.create`,method:`POST`,pathPattern:`/v2/*/auth/state`} `` /
@@ -76,6 +77,31 @@
 * 端点: `POST https://www.workbuddy.cn/v2/chat/completions`(标准 OpenAI Chat Completions)。
 * 头: `Authorization: Bearer <accessToken>` + `Content-Type: application/json` + `Accept: text/event-stream` +
   `X-User-Id: <uid>` + `X-Enterprise-Id`/`X-Tenant-Id`(企业账号) + `X-Domain`(多租户)。
+* 官方内置 CLI(`@genie/agent-cli` 2.185.0)对话请求的完整画像头(来源: `codebuddy-lite-wb.mjs`
+  @ `runIdentityHeaders` / `resolveRunIdentity` / 常量 `CLIENT_VERSION_HEADER` 等):
+  * `User-Agent: WorkBuddy/5.13.2 WorkBuddy/5.13.2 CLI/2.185.0`(桌面 UA 重复两次 + CLI 段)
+  * `X-Product: SaaS`、`X-Client-Version: 5.13.2`、`X-Client-Platform: win32`、`X-Client-Product: WorkBuddy`
+  * `X-IDE-Type`/`X-IDE-Name: WorkBuddy`、`X-IDE-Version: 5.13.2`
+  * `X-Agent-Core: agent-cli`、`X-Agent-Runtime: agent-cli/2.185.0`、`X-Agent-Intent: craft`、`X-Agent-Purpose: conversation`
+  * `X-Auth-Method: plugin`、`X-Id-Source: plugin`(桌面插件登录)
+  * `X-UserInfo: base64(JSON({"uin":<uid>,["owner_uin":<enterpriseId>,]"id_source":"plugin","token_source":"plugin"}))`
+  * `X-Request-ID` 与 `X-Conversation-Request-ID`: 每个 HTTP 请求一个新 UUID; 官方另有会话级
+    `X-Session-ID`/`X-Conversation-ID`/`X-Conversation-Message-ID`/`X-Trace-ID`, 取值等于 agent 会话 id,
+    本服务无下游会话标识来源, 不发送。
+* **官方客户端的对话节流/重试机制**(来源: `codebuddy-lite-wb.mjs`):
+  * 对话重试在 `ModelProvider` 请求循环内: 瞬时状态码重试, 退避 `computeRequestRetryDelayMs`
+    base 1s、上限 32s(`DI=32e3`), 限流类上限 300s(`DP=3e5`), 尊重 `Retry-After` 与限流 reset 头;
+    `429` 走 `isTransientRateLimitBusinessCode`。
+  * **401 两段式**: 先调 `refreshRunAuth(accessToken)` 强制刷新(同 access 只刷一次, 并发去重)并替换
+    `Authorization`/`X-API-Key` 后重放(`kind:"authentication"`); 刷新不可用或仍 401 时再做有限次
+    `auth-401` 盲目重试, 延迟由 `CODEBUDDY_MODEL_401_RETRY_DELAY_MS` 控制(上限 32s)。
+  * 本服务对应实现: 每供应商 `min_request_interval`(默认 2000ms 发出间隔) +
+    `max_in_flight`(默认 4, 在途 SSE 请求槽, 槽满排队); 对话 401 强制 refresh 并原子写回后重放恰好一次,
+    不做盲目 401 重试(refresh token 已被上游吊销时立即失败, 避免重试风暴加重风控)。
+  * 风控背景(实测时间线, 2026-12): 61 秒内 21 轮高密度 agentic 对话(完整工具集/长上下文, 每轮 2~4s,
+    多流重叠在途)后, APISIX 边缘直接返回裸 `401 Authorization Required` HTML, 随后 refresh 回
+    `12153 refresh token revoked`; 低频 GET + 单个 `max_tokens=1` chat 连续 32 分钟正常。
+    故默认并发槽取保守值 4, 且不允许 401 后无界重试。
 * **上游只支持流式**: `stream:false` 回 `code=11101`。
 * 请求体标准 OpenAI 字段: `model`/`messages`/`stream`/`tools`/`tool_choice`/`temperature`/`stop`/`max_tokens`。
 * `max_tokens` 对 `o1/o3/o4/gpt-4.1/gpt-5` 前缀模型须改写为 `max_completion_tokens`。

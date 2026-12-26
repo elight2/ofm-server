@@ -78,27 +78,46 @@ pub const CLIENT_VERSION: &str = "5.13.2";
 /// 官方客户端标识（`X-IDE-Type` / `X-IDE-Name`）。
 pub const IDE_NAME: &str = "WorkBuddy";
 
-/// 产品标识（`X-Product`）。
-pub const PRODUCT: &str = "WorkBuddy";
+/// 官方对话 CLI（`@genie/agent-cli`）的版本。
+///
+/// 来源：`versions/5.13.2/resources/app.asar.unpacked/cli/package.json`
+/// @ `"version": "2.185.0"`。对话请求的 `X-Agent-Core` /
+/// `X-Agent-Runtime` 等头表明流量来自该 CLI；版本随桌面端内置 CLI 变动。
+pub const CLI_VERSION: &str = "2.185.0";
 
 /// 对话侧的归属/风控请求头（§3）。
 ///
-/// 这些头**不是功能必需**，但缺失可能触发上游的渠道校验（`code=11128`），
-/// 故照抄官方客户端。
+/// 这些头**不是功能必需**，但缺失会让请求画像明显偏离官方 CLI：上游风控
+/// 可能据此把高密度对话判定为非官方中转并吊销整个 SSO 会话（2026-12 事故
+/// 时间线与官方客户端解包对比）。故按 `codebuddy-lite-wb.mjs` 中
+/// `runIdentityHeaders` + 拦截器的实际取值补齐。
+///
+/// `request_id` 是**本次 HTTP 请求**的唯一 ID（官方
+/// `X-Conversation-Request-ID` / `X-Request-ID`），由调用方为每个请求
+/// 新生成；会话级 ID（`X-Session-ID` / `X-Conversation-ID`）目前没有
+/// 下游来源，而官方取值等于 pi 侧会话 id，服务端不掌握，故不发送。
 pub fn chat_headers(
     access_token: &str,
     domain: &str,
     uid: &str,
     enterprise_id: &str,
+    request_id: &str,
 ) -> Vec<(&'static str, String)> {
     let mut headers = auth_headers(access_token, domain);
     headers.push(("Content-Type", "application/json".to_string()));
     headers.push(("Accept", "text/event-stream".to_string()));
-    headers.push(("X-Product", PRODUCT.to_string()));
-    headers.push(("User-Agent", UA.to_string()));
+    // 官方桌面网关 `x-product` 取 `deploymentType || "SaaS"`，SaaS 个人版为 `SaaS`。
+    headers.push(("X-Product", "SaaS".to_string()));
+    // 对话流量来自内置 CLI：`WorkBuddy/<桌面版> WorkBuddy/<桌面版> CLI/<CLI 版本>`。
+    headers.push(("User-Agent", format!("{UA} {UA} CLI/{CLI_VERSION}")));
     headers.push(("X-IDE-Type", IDE_NAME.to_string()));
     headers.push(("X-IDE-Name", IDE_NAME.to_string()));
     headers.push(("X-IDE-Version", CLIENT_VERSION.to_string()));
+    headers.push(("X-Client-Version", CLIENT_VERSION.to_string()));
+    headers.push(("X-Client-Platform", "win32".to_string()));
+    headers.push(("X-Client-Product", "WorkBuddy".to_string()));
+    headers.push(("X-Agent-Core", "agent-cli".to_string()));
+    headers.push(("X-Agent-Runtime", format!("agent-cli/{CLI_VERSION}")));
     headers.push(("X-Private-Data", "true".to_string()));
     headers.push(("X-Agent-Intent", "craft".to_string()));
     headers.push(("X-Agent-Purpose", "conversation".to_string()));
@@ -106,10 +125,31 @@ pub fn chat_headers(
     headers.push(("x-codebuddy-request", "1".to_string()));
     if !uid.trim().is_empty() {
         headers.push(("X-User-Id", uid.to_string()));
+        // 官方登录态 `auth.method = "plugin"`（桌面插件登录）、
+        // `account.idSource = "plugin"`；`X-UserInfo` 是
+        // base64(JSON({uin, owner_uin?, id_source, token_source}))。
+        headers.push(("X-Auth-Method", "plugin".to_string()));
+        headers.push(("X-Id-Source", "plugin".to_string()));
+        let mut info = serde_json::json!({ "uin": uid });
+        if !enterprise_id.trim().is_empty() {
+            info["owner_uin"] = serde_json::Value::String(enterprise_id.to_string());
+        }
+        info["id_source"] = serde_json::json!("plugin");
+        info["token_source"] = serde_json::json!("plugin");
+        use base64::Engine as _;
+        headers.push((
+            "X-UserInfo",
+            base64::engine::general_purpose::STANDARD.encode(info.to_string()),
+        ));
     }
     if !enterprise_id.trim().is_empty() {
         headers.push(("X-Enterprise-Id", enterprise_id.to_string()));
         headers.push(("X-Tenant-Id", enterprise_id.to_string()));
+    }
+    // 每次请求唯一的追踪 ID（官方每轮对话都会生成）。
+    if !request_id.trim().is_empty() {
+        headers.push(("X-Request-ID", request_id.to_string()));
+        headers.push(("X-Conversation-Request-ID", request_id.to_string()));
     }
     headers
 }
