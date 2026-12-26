@@ -8,7 +8,7 @@
 //! 登录状态: 已登录
 //! 登录凭证到期时间: 2026-11-18 02:19:34
 //! 余额: 8437.46
-//! 最后成功签到: 2026-11-18 02:19:34
+//! 最后成功签到: 2026-11-18 02:19:34 (10680.00 + 54.00 = 10734.00)
 //! ```
 //!
 //! 单个供应商的输出格式（固定顺序）：
@@ -17,17 +17,23 @@
 //! 状态: 正常                   或  状态: 未接入
 //! 登录凭证到期时间: 2026-11-18 02:19:34
 //! 余额: 8437.46
-//! 最后成功签到: 2026-11-18 02:19:34
+//! 最近成功签到(3次):
+//! 2026-11-18 02:19:34 (10680.00 + 54.00 = 10734.00)
+//! 2026-11-17 02:19:34 (10680.00 + 54.00 = 10734.00)
+//! 2026-11-16 02:19:34 (10680.00 + 54.00 = 10734.00)
 //! 模型(2个):
 //! minimax/MiniMax-M3.1-Flash
 //! ```
 //!
 //! 时间一律 **UTC**（`fmt_ms` 与 `fmt_rfc3339` 同一口径，记录存的也是 UTC）。
 //! 余额与增量均按金额口径显示，固定小数点后 2 位。
-//! 「最后成功签到」取自 `claim.log`，看的是 `code` 字段是否为 `success`：
+//! 「成功签到」取自 `claim.log`，看的是 `code` 字段是否为 `success`：
 //! `skipped`（今日已领等）与 `failed` 都不算成功，否则该行永远显示今天；
 //! 无成功记录显示 `无记录`。`code` 是封闭取值的枚举词，与 `detail`/`reason` 分字段存，
 //! 所以此处判定不受明细文案影响。
+//! 每条带积分：`(<原余额> + <增量> = <新余额>)`，`新余额` 取记录里的 `balance`，
+//! `增量` 取 `delta`，`原余额 = 新余额 - 增量`（反推）。缺 `balance` 或 `delta` 时只显示时间。
+//! `status all` 只显示最近一次成功签到；单供应商显示最近 5 次（时间倒序）。
 //! 日志只保留最近 50 条，故最多只能回溯这 50 次。
 
 use anyhow::Context;
@@ -77,8 +83,8 @@ pub async fn run(root: std::path::PathBuf, provider_id: &str) -> anyhow::Result<
     // 余额。
     println!("余额: {}", balance_text(provider.as_ref()).await);
 
-    // 最后成功签到。时间与上面到期时间同格式。
-    println!("{}", last_claim_success_text(&root, provider_id));
+    // 最近 5 次成功签到（时间倒序）。时间与上面到期时间同格式。
+    print_recent_claim_success(&root, provider_id);
 
     // 模型：一行一个，格式与 `/v1/models` 的 id 一致。
     match models {
@@ -106,7 +112,7 @@ fn print_brief(root: &std::path::Path, id: &str, expire: &str, balance: &str) {
     println!("登录状态: {}", if logged_in { "已登录" } else { "未登录" });
     println!("登录凭证到期时间: {expire}");
     println!("余额: {balance}");
-    println!("{}", last_claim_success_text(root, id));
+    println!("{}: {}", SUCCESS_HEAD, claim_success_line(root, id));
 }
 
 /// 凭证到期时间文本（`未知` 兜底）。
@@ -126,13 +132,59 @@ async fn balance_text(provider: &dyn Provider) -> String {
     }
 }
 
-/// 「最后成功签到」整行文本。
+/// 「最后成功签到」行的标签（`status all` 用）。
+const SUCCESS_HEAD: &str = "最后成功签到";
+/// 「最近成功签到」区的标题（单供应商 `status` 用）。
+const RECENT_SUCCESS_HEAD: &str = "最近成功签到";
+/// 单供应商最多展示的成功签到条数。
+const RECENT_SUCCESS_COUNT: usize = 5;
+
+/// 一条成功签到的格式化文本：`<时间> (<orig> + <delta> = <new>)`。
+///
+/// `new` 取记录里的 `balance`，`delta` 取记录里的 `delta`，
+/// `orig = new - delta`（反推）。若缺 `balance` 或 `delta`，无法拼
+/// `x + y = z`，只显示时间。
+fn success_line(entry: &claimlog::Entry) -> String {
+    let time = crate::core::fmt_rfc3339(&entry.time);
+    match (entry.balance, entry.delta) {
+        (Some(bal), Some(delta)) => {
+            let orig = bal - delta;
+            format!(
+                "{time} ({} + {} = {})",
+                fmt_amount(orig),
+                fmt_amount(delta),
+                fmt_amount(bal)
+            )
+        }
+        _ => time,
+    }
+}
+
+/// `status all` 的「最后成功签到」文本：最近一次成功记录，带积分。
 ///
 /// 来自 `claim.log`，看 `code` 字段是否为 `success`；`skipped`（今日已领等）与
-/// `failed` 都不算。
-fn last_claim_success_text(root: &std::path::Path, provider_id: &str) -> String {
-    match claimlog::last_success(root, provider_id) {
-        Some(time) => format!("最后成功签到: {}", crate::core::fmt_rfc3339(&time)),
-        None => "最后成功签到: 无记录".to_string(),
+/// `failed` 都不算。无记录显示 `无记录`。
+fn claim_success_line(root: &std::path::Path, provider_id: &str) -> String {
+    match claimlog::recent_success(root, provider_id, 1)
+        .into_iter()
+        .next()
+    {
+        Some(e) => success_line(&e),
+        None => "无记录".to_string(),
+    }
+}
+
+/// 单供应商的「最近 5 次成功签到」区（时间倒序，一行一条）。
+///
+/// 无成功记录时只打一行 `最近成功签到: 无记录`。
+fn print_recent_claim_success(root: &std::path::Path, provider_id: &str) {
+    let entries = claimlog::recent_success(root, provider_id, RECENT_SUCCESS_COUNT);
+    if entries.is_empty() {
+        println!("{RECENT_SUCCESS_HEAD}: 无记录");
+        return;
+    }
+    println!("{RECENT_SUCCESS_HEAD}({}次):", entries.len());
+    for e in &entries {
+        println!("{}", success_line(e));
     }
 }

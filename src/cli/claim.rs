@@ -44,10 +44,14 @@ pub async fn claim_all(registry: &Registry, root: &Path) {
 
 /// 签到单个供应商。结果均写一条 `claim.log`。
 ///
+/// 签到前先记一次余额（`before`）：若本次成功但供应商未给出增量，则用
+/// `balance - before` 反推差值写入记录（供 `status` 拼 `x + y = z` 展示）。
 /// 自动签到与手动 `claim` 都走本函数。
 pub async fn claim_one(provider: &Arc<dyn Provider>, root: &Path) {
     {
         let id = provider.id();
+        // 签到前余额（可能拿不到）。只用于成功且无明确增量时反推差值。
+        let before = provider.balance().await.ok().flatten();
         let (code, reason, detail, balance, delta) = match provider.claim().await {
             Ok(report) => {
                 // 控制台极简输出：跳过报原因，成功报积分增量（无增量时只报完成）。
@@ -60,12 +64,13 @@ pub async fn claim_one(provider: &Arc<dyn Provider>, root: &Path) {
                     tracing::info!("[{id}] 签到: 完成");
                 }
                 let o = &report.outcome;
+                let delta = fill_delta(report.credits_delta, report.balance, before);
                 (
                     o.code_en().to_string(),
                     o.skip_reason_en().map(str::to_string),
                     o.detail_en(),
                     report.balance,
-                    report.credits_delta,
+                    delta,
                 )
             }
             Err(e) => {
@@ -90,6 +95,17 @@ pub async fn claim_one(provider: &Arc<dyn Provider>, root: &Path) {
     }
 
     // 签到记录写完后返回，不影响签到本身。
+}
+
+/// 补算签到增量：上游已给出则用其值；否则用「签到后余额 − 签到前余额」。
+///
+/// 两者都拿到才有值；任一缺失（上游未提供 / 取余额失败）返回 `None`。
+fn fill_delta(reported: Option<f64>, after: Option<f64>, before: Option<f64>) -> Option<f64> {
+    match (reported, after, before) {
+        (Some(d), _, _) => Some(d),
+        (None, Some(a), Some(b)) => Some(a - b),
+        _ => None,
+    }
 }
 
 /// 追加一条签到记录；写盘失败只记日志，不影响签到本身。
@@ -118,5 +134,30 @@ fn record(
     };
     if let Err(e) = claimlog::append(root, provider, entry) {
         tracing::warn!("[{provider}] 写签到记录失败: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::fill_delta;
+
+    #[test]
+    fn 上游给出增量时直接用() {
+        assert_eq!(
+            fill_delta(Some(400.0), Some(8683.3), Some(8283.3)),
+            Some(400.0)
+        );
+    }
+
+    #[test]
+    fn 上游未给增量时用余额差补算() {
+        assert_eq!(fill_delta(None, Some(8683.3), Some(8283.3)), Some(400.0));
+    }
+
+    #[test]
+    fn 缺余额时补算为_none() {
+        assert_eq!(fill_delta(None, Some(8683.3), None), None);
+        assert_eq!(fill_delta(None, None, Some(8283.3)), None);
+        assert_eq!(fill_delta(None, None, None), None);
     }
 }

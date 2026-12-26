@@ -108,17 +108,18 @@ pub fn append(root: &Path, provider: &str, entry: Entry) -> std::io::Result<()> 
     jsonl::append(root, provider, FILE, KEEP, entry, parse_line)
 }
 
-/// 最近一次**成功**签到的时间（RFC 3339），没有成功记录时返回 `None`。
+/// 最近 `n` 次**成功**签到的记录，**时间倒序**（最近在前）。
 ///
-/// 判定看 `code == "success"`（完整的枚举词），不与明细/原因拼串。
-/// `skipped` / `failed` 都不算成功：签到的「已领」是常态，
-/// 把 `skipped` 当成成功会让「最后成功签到」永远显示今天，失去意义。
-pub fn last_success(root: &Path, provider: &str) -> Option<String> {
-    load(root, provider)
-        .iter()
+/// 只取 `code == "success"` 的记录；`skipped`（今日已领等）与 `failed` 都不算。
+/// `status` 单供应商输出「最近 5 次成功签到」用它；`status all` 取 `n = 1`。
+pub fn recent_success(root: &Path, provider: &str, n: usize) -> Vec<Entry> {
+    let entries = load(root, provider);
+    entries
+        .into_iter()
         .rev()
-        .find(|e| e.code == CODE_SUCCESS)
-        .map(|e| e.time.clone())
+        .filter(|e| e.code == CODE_SUCCESS)
+        .take(n)
+        .collect()
 }
 
 #[cfg(test)]
@@ -223,7 +224,12 @@ mod tests {
         append(&root, "p", entry("t1", CODE_SUCCESS, None)).unwrap();
         append(&root, "p", entry("t2", "skipped", None)).unwrap();
         append(&root, "p", entry("t3", "failed", None)).unwrap();
-        assert_eq!(last_success(&root, "p").as_deref(), Some("t1"));
+        assert_eq!(
+            recent_success(&root, "p", 1)
+                .first()
+                .map(|e| e.time.as_str()),
+            Some("t1")
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -239,16 +245,21 @@ mod tests {
             success_with_detail("t2", "100 credits, streak 29 days"),
         )
         .unwrap();
-        assert_eq!(last_success(&root, "p").as_deref(), Some("t2"));
+        assert_eq!(
+            recent_success(&root, "p", 1)
+                .first()
+                .map(|e| e.time.as_str()),
+            Some("t2")
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
     fn 无成功记录时最后成功签到为空() {
         let root = tmp_root("last-success-none");
-        assert_eq!(last_success(&root, "p"), None);
+        assert!(recent_success(&root, "p", 1).is_empty());
         append(&root, "p", entry("t1", "skipped", None)).unwrap();
-        assert_eq!(last_success(&root, "p"), None);
+        assert!(recent_success(&root, "p", 1).is_empty());
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -283,7 +294,12 @@ mod tests {
             Some("credential invalid or expired")
         );
         // 关键：旧的成功记录能被认成成功签到。
-        assert_eq!(last_success(&root, "p").as_deref(), Some("t0"));
+        assert_eq!(
+            recent_success(&root, "p", 1)
+                .first()
+                .map(|e| e.time.as_str()),
+            Some("t0")
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -306,7 +322,12 @@ mod tests {
         let raw = std::fs::read_to_string(&p).unwrap();
         assert!(!raw.contains(r#""result""#), "{raw}");
         assert_eq!(raw.lines().count(), KEEP);
-        assert_eq!(last_success(&root, "p").as_deref(), Some("tnew"));
+        assert_eq!(
+            recent_success(&root, "p", 1)
+                .first()
+                .map(|e| e.time.as_str()),
+            Some("tnew")
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -334,6 +355,29 @@ mod tests {
     fn 无记录时读回空表() {
         let root = tmp_root("none");
         assert!(load(&root, "p").is_empty());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn 最近成功签到时间倒序且只取成功() {
+        let root = tmp_root("recent");
+        append(&root, "p", entry("t1", CODE_SUCCESS, Some(100.0))).unwrap();
+        append(&root, "p", entry("t2", "skipped", None)).unwrap();
+        append(&root, "p", entry("t3", CODE_SUCCESS, Some(120.0))).unwrap();
+        append(&root, "p", entry("t4", "failed", None)).unwrap();
+        append(&root, "p", entry("t5", CODE_SUCCESS, Some(150.0))).unwrap();
+        let got: Vec<String> = recent_success(&root, "p", 5)
+            .iter()
+            .map(|e| e.time.clone())
+            .collect();
+        // 只取 success，且最近在前。
+        assert_eq!(got, vec!["t5", "t3", "t1"]);
+        // n 限制生效。
+        let top2: Vec<String> = recent_success(&root, "p", 2)
+            .iter()
+            .map(|e| e.time.clone())
+            .collect();
+        assert_eq!(top2, vec!["t5", "t3"]);
         let _ = std::fs::remove_dir_all(&root);
     }
 }
