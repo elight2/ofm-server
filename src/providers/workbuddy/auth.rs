@@ -143,6 +143,16 @@ pub async fn run(root: PathBuf) -> anyhow::Result<()> {
         .validate()
         .map_err(|e| anyhow::anyhow!("登录失败: {e}"))?;
 
+    // ③.⑤ 关键：用初始令牌立即续期一次，把「登录态」升级为「正常会话」。
+    //
+    // 网页授权直出的 access token 位于较低信任级（JWT `acr=1`）；官方桌面端
+    // 启动后会立刻用 `X-Refresh-Token` 调一次 `/auth/token/refresh`，换发成
+    // `acr=0` 的令牌（同一 `sid`，refresh_token 同时轮换）。实测直接使用
+    // `acr=1` 令牌连续对话会在约 20 次 chat 后被风控吊销整个 SSO 会话
+    // （随后 refresh 也回 `12153 refresh token revoked`）；而换发成 `acr=0`
+    // 后同一账号连续 25 次 chat 全部成功。故这里必须复刻这次启动续期。
+    let token = upgrade_session(&client, token).await?;
+
     // ④ 取账号信息。
     let account = fetch_account(
         &client,
@@ -248,6 +258,59 @@ pub async fn loop_get_token(client: &reqwest::Client, state: &str) -> Result<Aut
                 }
             }
             Err(e) => return Err(e),
+        }
+    }
+}
+
+/// 登录后立即续期一次，把初始 `acr=1` 令牌升级为 `acr=0` 正常会话令牌。
+///
+/// 契约与官方桌面端启动续期、以及 [`super::refresh::refresh`] 完全一致：
+/// `POST /v2/plugin/auth/token/refresh`，身份/续期令牌走请求头
+/// （`Authorization` + `X-Refresh-Token` + `X-Auth-Refresh-Source: plugin`），
+/// body 为空 JSON。
+///
+/// 若续期失败，不阻断登录：退回使用初始令牌（仍可短期工作），只打印警告，
+/// 由运行期的 401 强制刷新逻辑再尝试。但正常情况下这一步应成功，否则初始
+/// 会话会在约 20 次对话后被风控吊销。
+pub async fn upgrade_session(
+    client: &reqwest::Client,
+    initial: AuthToken,
+) -> Result<AuthToken, HttpError> {
+    if initial.refresh_token.trim().is_empty() {
+        eprintln!(
+            "[workbuddy] 警告：登录响应缺少 refresh_token，跳过会话升级；\n\
+             该会话可能在约 20 次对话后失效，请重新登录。"
+        );
+        return Ok(initial);
+    }
+
+    let url = format!("{}{}", api::HOST, api::AUTH_REFRESH_PATH);
+    let domain = initial.domain.as_deref().unwrap_or("");
+    let mut headers = api::auth_headers(&initial.access_token, domain);
+    headers.push(("X-Refresh-Token", initial.refresh_token.clone()));
+    headers.push(("X-Auth-Refresh-Source", "plugin".to_string()));
+
+    match api::post_envelope::<_, AuthToken>(client, &url, &headers, &serde_json::json!({})).await {
+        Ok(mut upgraded) => {
+            // 上游可能不轮换 refresh_token；缺失时沿用登录响应里的旧值。
+            if upgraded.refresh_token.trim().is_empty() {
+                upgraded.refresh_token = initial.refresh_token.clone();
+            }
+            if upgraded.domain.is_none() {
+                upgraded.domain = initial.domain.clone();
+            }
+            if upgraded.enterprise_id.is_none() {
+                upgraded.enterprise_id = initial.enterprise_id.clone();
+            }
+            tracing::info!("[workbuddy] 登录后会话升级成功（acr=1 -> acr=0）");
+            Ok(upgraded)
+        }
+        Err(e) => {
+            eprintln!(
+                "[workbuddy] 警告：登录后会话升级续期失败（{e}）；\n\
+                 仍保存初始凭证，但该会话可能在约 20 次对话后失效。"
+            );
+            Ok(initial)
         }
     }
 }

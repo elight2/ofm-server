@@ -54,9 +54,40 @@ impl WorkBuddyProvider {
     }
 
     /// 取可用凭证；已进入刷新窗口则先续期。
+    ///
+    /// 另外，对登录直出的低信任会话（JWT `acr=1`）强制续期一次升级为
+    /// `acr=0`：否则该会话约 20 次 chat 后会被风控整体吊销（含 refresh token）。
     async fn live_credential(&self) -> Result<Credential, ProviderError> {
         let client = &self.client;
         let root = &self.root;
+
+        // 先处理 acr=1 的老凭证自愈（不看过期窗口）。
+        let current: Credential = crate::core::credential::require(root, ID)?;
+        if current.needs_session_upgrade() && !current.refresh_token.trim().is_empty() {
+            let _guard = self.refresh_lock.lock().await;
+            // 拿到锁后重读，避免与到期续期/其他调用重复轮换。
+            let fresh: Credential = crate::core::credential::require(root, ID)?;
+            if fresh.needs_session_upgrade() {
+                tracing::info!(
+                    "[workbuddy] 检测到低信任会话令牌(acr=1)，先续期升级为正常会话(acr=0)"
+                );
+                match refresh::refresh(client, &fresh).await {
+                    Ok(upgraded) => {
+                        upgraded
+                            .store(root)
+                            .map_err(|e| ProviderError::Other(format!("保存续期凭证失败: {e}")))?;
+                        return Ok(upgraded);
+                    }
+                    Err(e) => {
+                        // 升级失败不立即阻断：若令牌仍在有效期，交给 401 强制刷新兜底。
+                        tracing::warn!("[workbuddy] acr 会话升级续期失败，沿用原凭证: {e}");
+                        return Ok(fresh);
+                    }
+                }
+            }
+            return Ok(fresh);
+        }
+
         crate::core::credential::renew_if_expired(
             root,
             ID,
@@ -81,15 +112,11 @@ impl WorkBuddyProvider {
             .map_err(ProviderError::from)
     }
 
-    /// 对话请求头（身份 + 归属/风控）。
+    /// 对话请求头（严格对齐官方抓包的 8 个头）。
     fn chat_headers(&self, cred: &Credential, request_id: &str) -> Vec<(&'static str, String)> {
-        api::chat_headers(
-            &cred.access_token,
-            &cred.domain,
-            &cred.uid,
-            &cred.enterprise_id,
-            request_id,
-        )
+        // 无状态代理不掌握官方的稳定会话 ID；用本轮 request_id 作为
+        // X-Conversation-ID 回退（每个请求自成一会话，仍为合法 UUID 形态）。
+        api::chat_headers(&cred.access_token, &cred.domain, request_id, request_id)
     }
 
     /// 强制用 refresh token 续期并落盘（不看过期窗口）。
@@ -152,7 +179,8 @@ impl Provider for WorkBuddyProvider {
     /// 对话（上游恒回 SSE）。
     async fn chat(&self, req: ChatRequest) -> Result<EventStream, ProviderError> {
         let mut cred = self.live_credential().await?;
-        let request_id = crate::core::text::uuid_v4();
+        // 官方每轮的 X-Request-ID 是 32 位无连字符 hex。
+        let request_id = crate::core::text::uuid_v4_simple();
 
         // 401 → 强制续期 → 用新令牌重放**恰好一次**（对齐官方 CLI 的
         // `kind:"authentication"` 重试）。refresh token 本身已被吊销时

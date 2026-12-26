@@ -67,91 +67,96 @@ pub const DOMAIN: &str = "www.workbuddy.cn";
 /// 其中 `WORKBUDDY_CLIENT_VERSION` 取 `process.env.WORKBUDDY_APP_VERSION`，
 /// 而 `WORKBUDDY_APP_VERSION` = `electron.app.getVersion()` = 桌面端 `package.json` 的 `version`）。
 ///
-/// 易变：随客户端版本递增。当前 `5.13.2`。
-pub const UA: &str = "WorkBuddy/5.13.2";
+/// 易变：随客户端版本递增。当前按官方 Linux 包 `5.11.8` 实测。
+pub const UA: &str = "WorkBuddy/5.11.8";
 
-/// 客户端版本（`X-IDE-Version` 头用）。
+/// 客户端桌面版本（对话 UA 拼接用，见 [`chat_user_agent`]）。
 ///
-/// 来源: `resources/app/package.json` @ `"version": "5.13.2"`。
-pub const CLIENT_VERSION: &str = "5.13.2";
+/// 来源：官方 Linux 安装包 `workbuddy-linux-x64-deb` 的
+/// `resources/app.asar/package.json` @ `version = 5.11.8.45417984-2cb2a2cb`，
+/// 且 MITM 抓包实测 chat UA 中桌面段为 `5.11.8`。
+pub const CLIENT_VERSION: &str = "5.11.8";
 
-/// 官方客户端标识（`X-IDE-Type` / `X-IDE-Name`）。
-pub const IDE_NAME: &str = "WorkBuddy";
+/// 官方对话 CLI（内置 `@genie/agent-cli`）的版本。
+///
+/// 来源：官方 Linux 桌面端 `5.11.8` 内置
+/// `resources/app.asar.unpacked/cli/package.json` @ `"version": "2.176.0"`，
+/// 且 MITM 抓包实测每个 `/v2/chat/completions` 请求的 UA 为
+/// `WorkBuddy/5.11.8 WorkBuddy/5.11.8 CLI/2.176.0`。
+///
+/// 注意：UA 中的桌面版本随客户端更新而变化；这里以抓包实测值为准，不要臆造
+/// 更高版本（错误/超前的版本号本身也是画像异常信号）。
+pub const CLI_VERSION: &str = "2.176.0";
 
-/// 官方对话 CLI（`@genie/agent-cli`）的版本。
+/// 对话请求的 `User-Agent`（MITM 抓包实测，官方桌面端 5.11.8 / CLI 2.176.0）。
 ///
-/// 来源：`versions/5.13.2/resources/app.asar.unpacked/cli/package.json`
-/// @ `"version": "2.185.0"`。对话请求的 `X-Agent-Core` /
-/// `X-Agent-Runtime` 等头表明流量来自该 CLI；版本随桌面端内置 CLI 变动。
-pub const CLI_VERSION: &str = "2.185.0";
+/// 官方格式为 `WorkBuddy/<桌面版> WorkBuddy/<桌面版> CLI/<CLI 版本>`（重复
+/// 两段桌面 UA 是官方拦截器拼接的原样行为）。
+pub fn chat_user_agent() -> String {
+    format!("WorkBuddy/{CLIENT_VERSION} WorkBuddy/{CLIENT_VERSION} CLI/{CLI_VERSION}")
+}
 
-/// 对话侧的归属/风控请求头（§3）。
+/// 对话侧请求头——**严格对齐 MITM 抓包到的官方真实请求**。
 ///
-/// 这些头**不是功能必需**，但缺失会让请求画像明显偏离官方 CLI：上游风控
-/// 可能据此把高密度对话判定为非官方中转并吊销整个 SSO 会话（2026-12 事故
-/// 时间线与官方客户端解包对比）。故按 `codebuddy-lite-wb.mjs` 中
-/// `runIdentityHeaders` + 拦截器的实际取值补齐。
+/// 2026-12-26 用 mitmproxy 解密官方 Linux 桌面端 `5.11.8` 的 22 个
+/// `/v2/chat/completions`，每个请求有且仅有以下 8 个头（HTTP/2 伪头除外）：
 ///
-/// `request_id` 是**本次 HTTP 请求**的唯一 ID（官方
-/// `X-Conversation-Request-ID` / `X-Request-ID`），由调用方为每个请求
-/// 新生成；会话级 ID（`X-Session-ID` / `X-Conversation-ID`）目前没有
-/// 下游来源，而官方取值等于 pi 侧会话 id，服务端不掌握，故不发送。
+/// ```text
+/// Content-Type: application/json
+/// X-Conversation-ID: <会话 UUID，同一对话稳定>
+/// X-Request-ID: <32 位无连字符 hex，每轮新生成>
+/// X-Conversation-Message-ID: <与 X-Request-ID 同值>
+/// X-Conversation-Request-ID: <32 位无连字符 hex，每轮新生成，常等于 messageId>
+/// Authorization: Bearer <acr=0 的正常会话令牌>
+/// X-Domain: www.workbuddy.cn
+/// User-Agent: WorkBuddy/5.11.8 WorkBuddy/5.11.8 CLI/2.176.0
+/// ```
+///
+/// 官方**不发送** `X-Product` / `X-Auth-Method` / `X-Id-Source` / `X-UserInfo` /
+/// `X-Client-*` / `X-Agent-*` / `X-Device-*` 等头（这些只出现在登录 state、
+/// 设备上报等其它端点，或 Win/macOS 的图灵 SDK 注入）。此前实现把它们堆到
+/// chat 上反而造成画像偏离；真正导致「约 20 次后整会话被吊销」的根因是
+/// 登录后缺少一次 refresh 把 `acr=1` 令牌升级为 `acr=0`（见
+/// [`crate::providers::workbuddy::auth::upgrade_session`]），已另行修复。
+///
+/// 参数：
+/// * `request_id`：本轮的 32 位无连字符消息/请求 ID（同时用于
+///   `X-Request-ID` 与 `X-Conversation-Message-ID`）。
+/// * `conversation_id`：稳定的会话 ID；为空时退回本轮 `request_id`
+///   （单轮无状态代理下每个请求自成一会话，仍符合 UUID 形态）。
 pub fn chat_headers(
     access_token: &str,
     domain: &str,
-    uid: &str,
-    enterprise_id: &str,
     request_id: &str,
+    conversation_id: &str,
 ) -> Vec<(&'static str, String)> {
-    let mut headers = auth_headers(access_token, domain);
-    headers.push(("Content-Type", "application/json".to_string()));
-    headers.push(("Accept", "text/event-stream".to_string()));
-    // 官方桌面网关 `x-product` 取 `deploymentType || "SaaS"`，SaaS 个人版为 `SaaS`。
-    headers.push(("X-Product", "SaaS".to_string()));
-    // 对话流量来自内置 CLI：`WorkBuddy/<桌面版> WorkBuddy/<桌面版> CLI/<CLI 版本>`。
-    headers.push(("User-Agent", format!("{UA} {UA} CLI/{CLI_VERSION}")));
-    headers.push(("X-IDE-Type", IDE_NAME.to_string()));
-    headers.push(("X-IDE-Name", IDE_NAME.to_string()));
-    headers.push(("X-IDE-Version", CLIENT_VERSION.to_string()));
-    headers.push(("X-Client-Version", CLIENT_VERSION.to_string()));
-    headers.push(("X-Client-Platform", "win32".to_string()));
-    headers.push(("X-Client-Product", "WorkBuddy".to_string()));
-    headers.push(("X-Agent-Core", "agent-cli".to_string()));
-    headers.push(("X-Agent-Runtime", format!("agent-cli/{CLI_VERSION}")));
-    headers.push(("X-Private-Data", "true".to_string()));
-    headers.push(("X-Agent-Intent", "craft".to_string()));
-    headers.push(("X-Agent-Purpose", "conversation".to_string()));
-    headers.push(("x-requested-with", "XMLHttpRequest".to_string()));
-    headers.push(("x-codebuddy-request", "1".to_string()));
-    if !uid.trim().is_empty() {
-        headers.push(("X-User-Id", uid.to_string()));
-        // 官方登录态 `auth.method = "plugin"`（桌面插件登录）、
-        // `account.idSource = "plugin"`；`X-UserInfo` 是
-        // base64(JSON({uin, owner_uin?, id_source, token_source}))。
-        headers.push(("X-Auth-Method", "plugin".to_string()));
-        headers.push(("X-Id-Source", "plugin".to_string()));
-        let mut info = serde_json::json!({ "uin": uid });
-        if !enterprise_id.trim().is_empty() {
-            info["owner_uin"] = serde_json::Value::String(enterprise_id.to_string());
-        }
-        info["id_source"] = serde_json::json!("plugin");
-        info["token_source"] = serde_json::json!("plugin");
-        use base64::Engine as _;
-        headers.push((
-            "X-UserInfo",
-            base64::engine::general_purpose::STANDARD.encode(info.to_string()),
-        ));
-    }
-    if !enterprise_id.trim().is_empty() {
-        headers.push(("X-Enterprise-Id", enterprise_id.to_string()));
-        headers.push(("X-Tenant-Id", enterprise_id.to_string()));
-    }
-    // 每次请求唯一的追踪 ID（官方每轮对话都会生成）。
-    if !request_id.trim().is_empty() {
-        headers.push(("X-Request-ID", request_id.to_string()));
-        headers.push(("X-Conversation-Request-ID", request_id.to_string()));
-    }
-    headers
+    let domain = domain.trim();
+    let conversation_id = if conversation_id.trim().is_empty() {
+        request_id
+    } else {
+        conversation_id
+    };
+    vec![
+        ("Content-Type", "application/json".to_string()),
+        ("Authorization", format!("Bearer {access_token}")),
+        (
+            "X-Domain",
+            if domain.is_empty() {
+                DOMAIN.to_string()
+            } else {
+                domain.to_string()
+            },
+        ),
+        ("User-Agent", chat_user_agent()),
+        // 会话谱系头：同一对话内 conversation 稳定，消息/请求 ID 每轮更新。
+        ("X-Conversation-ID", conversation_id.to_string()),
+        ("X-Request-ID", request_id.to_string()),
+        ("X-Conversation-Message-ID", request_id.to_string()),
+        (
+            "X-Conversation-Request-ID",
+            crate::core::text::uuid_v4_simple(),
+        ),
+    ]
 }
 
 /// 业务信封。

@@ -161,3 +161,109 @@
   * `5xx` 服务端错误 → Upstream
 * 上下文超限: 上游以 `displayMsg` 文案表达, 需结合文案(含 `context`/`maximum context` 等字样)
   与目录 `maxInputTokens` 双重判定。
+
+## ★ 根因（2026-12-26 21:00 决定性确认）：登录后缺一次 refresh 把 `acr=1` 升级为 `acr=0`
+
+### 决定性实验链
+
+1. **官方客户端同账号对照（MITM 抓包）**：mitmproxy 解密官方 Linux Electron `5.11.8`，
+   在普通 Assistant 会话自动连发，共记录 **22 个 `POST /v2/chat/completions` 全部 HTTP 200**，
+   越过此前 ofm 稳定死亡的「第 21 个」阈值；同时间段 9 个 `/auth/token/refresh` 全 200，
+   **没有** `sessions/heartbeat`/`report` 请求。证明账号/套餐并非第 21 次硬计数封禁。
+2. **同一官方实时 token 用 Python `requests` + 官方 8 个头**直发 chat 也 200，
+   排除 TLS/JA3、HTTP2 指纹与极简头差异。
+3. **对比 JWT claims 找到唯一实质差异 `acr`**：
+   * 网页授权直出（`/auth/token` 轮询拿到、ofm 一直保存使用）的 access token：**`acr=1`**（低信任登录态）。
+   * 官方客户端启动时用 `X-Refresh-Token` 调 `/auth/token/refresh` 换发后的 token：**`acr=0`**（正常会话）。
+   * 两组 token 的 `sid` 完全相同（refresh 不换 SSO 会话），其余 claims 仅时间戳/jti 差异。
+4. **对 ofm 第 5 枚 `acr=1`、未发过 chat 的凭证手动 refresh**：HTTP 200，同一 sid，
+   新 access token **`acr` 立即变 `0`**，refresh_token 同时轮换（已写回隔离凭证）。
+5. **用这枚 `acr=0` token 跑极简 25 连 chat：25/25 全部 200**，彻底越过第 21 次。
+
+### 结论
+
+* 直接使用登录直出的 **`acr=1`** 令牌连续对话，约 20 次后被风控**整体吊销 SSO 会话**
+  （chat 401 `Session has been revoked`，随后 refresh 回 `12153 refresh token revoked`）。
+* 官方桌面端/CLI 启动后**必做一次 token refresh**，把会话升级成 **`acr=0`**，之后可正常高频对话。
+* ofm-server 此前登录后直接保存并使用 `acr=1` 原始令牌，**漏掉了这次「启动续期 = 会话升级」**，这才是根因。
+* 与速率、body 体量、工具 schema、agentic 行为、并发、Python/reqwest 栈、TLS 指纹、
+  `X-Conversation-ID` 谱系头、设备头/`ww_device_nonce`/图灵 `X-Device-Token`、心跳保活均无必要因果关系。
+
+### 修复（已落地）
+
+* `auth::run`：轮询拿到初始 token 后立即调用新增的 `auth::upgrade_session`
+  （等价于一次 `refresh`：`Authorization` + `X-Refresh-Token` + `X-Auth-Refresh-Source: plugin` + 空 JSON），
+  用换发后的 `acr=0` token 查账号并落盘；升级失败不阻断登录，退回初始 token 并告警。
+* `WorkBuddyProvider::live_credential`：对已落盘的老凭证，本地解 JWT 读 `acr`（不验签），
+  若为 `1` 且有 refresh_token，先在 refresh 锁内续期升级并原子写回，再发请求（老用户自愈）。
+* chat 请求头严格收敛为 MITM 实测的官方 **8 个头**（见下节），删除此前臆造/多余的
+  `X-Product`/`X-Auth-Method`/`X-Id-Source`/`X-UserInfo`/`X-Client-*`/`X-Agent-*` 等画像头；
+  UA 与 CLI 版本改为抓包实测 `WorkBuddy/5.11.8 … CLI/2.176.0`；
+  `X-Request-ID`/`X-Conversation-Message-ID` 用 32 位无连字符 hex。
+* 已验证：`cargo fmt && cargo clippy --all-targets -- -D warnings`、354 测试全过、release 构建成功；
+  隔离目录新二进制经 `/v1/chat/completions` 连发 3 条均 200，acr 保持 0。
+
+### 官方 chat 真实请求头（MITM 实测，仅 8 个）
+
+```text
+Content-Type: application/json
+Authorization: Bearer <acr=0 token>
+X-Domain: www.workbuddy.cn
+User-Agent: WorkBuddy/5.11.8 WorkBuddy/5.11.8 CLI/2.176.0
+X-Conversation-ID: <会话 UUID，同对话稳定；无状态代理用本轮 id 回退>
+X-Request-ID: <32hex，每轮新>
+X-Conversation-Message-ID: <与 X-Request-ID 同值>
+X-Conversation-Request-ID: <32hex，每轮新>
+```
+
+> 官方 chat **不发**任何 `X-Device-*`、`X-UserInfo`、`X-Auth-Method`、`X-Product` 等头。
+
+---
+
+## 设备指纹与会话保活（逆向参考；已证明非 20 次吊销的根因）
+
+### 设备头契约（仅 `/auth/state` 与 `sessions/report` 等端点需要）
+
+官方 Linux 桌面端 `5.11.8`(Electron, `resources/app.asar` → `main/server.js`、`main/connector-harness-marketplace.js`)逆向：
+
+* 持久设备 ID：`~/.workbuddy/device-id`，优先用 `/etc/machine-id`(小写)，否则 `crypto.randomUUID()`；
+  另有 `device-id.machine` 记录 hardware machine-id 用于识别「拷贝到另一台机器」。
+* 设备名：`os.hostname()`(去掉 `.local`，截断 64 字符后 `encodeURIComponent`)。
+* 全局 `device-report` 头提供者对以下路径注入三个头：
+  * 正则白名单 `UJ = [/\/auth\/state$/, /\/auth-v2\/realms\/[^/]+\/signin\/[^/]+\/login$/, /\/auth\/sessions\/report$/]`
+  * `X-Device-Id: <deviceId>`
+  * `X-Channel-Device-Id: <deviceId>`(与 X-Device-Id 同值)
+  * `X-Device-Name: <urlencoded hostname>`
+* `/auth/state` 另有 `X-Custom-Channel-Id: unknown`，以及(仅 Win/macOS 原生图灵 SDK 可用时)`X-Device-Token`、
+  可选 `X-Device-Id-List: {"qimei36":...,"clickId":...}`。**Linux 版图灵 native binding 不支持**
+  (`turing-sdk/index.cjs`: `supportedPlatform = darwin || win32`)，故 Linux 官方客户端也没有 `X-Device-Token`，
+  设备可信靠的是持久 `X-Device-Id` + 登录 state 绑定。
+* 浏览器授权 URL 还带 `ww_device_nonce`(登录前随机 16 字节 hex，存 `~/.workbuddy/login-device-nonce`)、
+  `loginSessionId`、`traceparent`；网页端在授权确认时把该 nonce 用于登录页会话(`authorize-request-*.js`)。
+
+实测(隔离，未发 chat)：
+
+* `POST /v2/plugin/auth/sessions/report` 只带 Bearer+`X-Domain`+`{}` → `code=10001 invalid device headers`(HTTP 400)。
+* 补齐上述三个 `X-Device-*` 头 + 空 JSON `{}` → **HTTP 200 `{}`**，report 仅用于服务端登记/去重 marker。
+* `GET /v2/plugin/auth/sessions`(带设备头)返回 `current_device_id`、`known_devices[]`(含 `sessions[].session_id=sid`)、
+  `unknown_device_count`。**ofm 无设备头登录的 sid 始终计入 unknown；事后补 `sessions/report` 虽 200，
+  但 `current_device_id` 仍为 null、sid 仍 unknown** —— 设备绑定在 `/auth/state` + 浏览器授权阶段建立，事后无法升级。
+
+### 会话保活 SessionPresenceService（非根因，官方高频对话期间也未实际发 heartbeat）
+
+* `POST /v2/plugin/auth/sessions/heartbeat`，头仅 `Authorization: Bearer` + `X-Domain`，可带空 JSON；
+  响应 `{"next_heartbeat_seconds": <n>}`(实测约 3552~3600)，clamp 到 10..3600s，缺省约 30s。
+* 登录恢复后约 500ms 先按需 `sessions/report`(仅当存在 deviceId 且本机 marker 未上报)再 heartbeat；
+  heartbeat 404/501 → 30 分钟后重试；其它失败指数退避(30s 起，上限 5 分钟)。
+* MITM 抓包中官方客户端连发 22 个 chat 期间**没有**任何 heartbeat/report 请求，
+  进一步证明保活心跳不是越过第 20 次的关键；关键是启动那次 refresh 带来的 `acr=0`。
+
+### 设备绑定参考（如未来要进一步对齐官方登录链路可做，但不是 20 次修复所需）
+
+1. 首次生成并持久化稳定 device id(建议放 credential 同目录 `device-id`，跨平台；优先 machine-id 需谨慎，
+   直接持久随机 UUID 最简单且与官方「无 machine-id 时」分支一致)与 device name(主机名，URL 编码)。
+2. `/auth/state` 请求即带 `X-Device-Id`、`X-Channel-Device-Id`、`X-Device-Name`、`X-Custom-Channel-Id: unknown`；
+   评估是否同样在浏览器登录 URL 追加 `ww_device_nonce=<随机16字节hex>`(官方登录链接必备，需确认 state 轮询是否强校验)。
+3. （可选）拿到 token 后按官方节奏调用一次 `sessions/report`(带设备头)；但实测这对 chat 风控并非必需。
+
+> 以上设备绑定/nonce/心跳均**不是**「约 20 次后吊销」的修复项；该问题已由登录后 refresh 升级 `acr=0` 解决。

@@ -59,6 +59,14 @@ pub fn uuid_v4() -> String {
     )
 }
 
+/// 32 位无连字符的 UUID v4 hex（`xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`）。
+///
+/// 官方 WorkBuddy chat 的 `X-Request-ID` / `X-Conversation-Message-ID` /
+/// `X-Conversation-Request-ID` 用的就是这种形态（`randomUUID().replace(/-/g, "")`）。
+pub fn uuid_v4_simple() -> String {
+    uuid_v4().replace('-', "")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

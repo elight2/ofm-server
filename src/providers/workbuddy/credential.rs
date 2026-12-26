@@ -71,6 +71,33 @@ impl Credential {
     pub fn is_enterprise(&self) -> bool {
         !self.enterprise_id.trim().is_empty()
     }
+
+    /// 读取访问令牌 JWT 里的 `acr` claim（解析失败返回 `None`）。
+    ///
+    /// WorkBuddy 网页授权直出的令牌 `acr=1`（低信任登录态），必须经一次
+    /// refresh 换发成 `acr=0` 才是不会在约 20 次对话后被风控吊销的正常会话。
+    /// 这里只做无验签的本地 base64 解码，用于判断是否需要自愈续期；
+    /// 真伪由上游校验。
+    pub fn token_acr(&self) -> Option<i64> {
+        jwt_i64_claim(&self.access_token, "acr")
+    }
+
+    /// 是否仍是登录直出的低信任会话（`acr=1`），需要启动续期升级。
+    pub fn needs_session_upgrade(&self) -> bool {
+        self.token_acr() == Some(1)
+    }
+}
+
+/// 从 JWT payload 中取一个整数 claim（不验签）。
+fn jwt_i64_claim(token: &str, name: &str) -> Option<i64> {
+    use base64::Engine as _;
+    let payload = token.split('.').nth(1)?;
+    let decoded = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(payload)
+        .or_else(|_| base64::engine::general_purpose::URL_SAFE.decode(payload))
+        .ok()?;
+    let v: serde_json::Value = serde_json::from_slice(&decoded).ok()?;
+    v.get(name).and_then(|x| x.as_i64())
 }
 
 /// 当前 Unix 毫秒（同 crate 便利转出）。
