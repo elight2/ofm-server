@@ -64,7 +64,7 @@ pub enum InputItem {
     Message(ItemMessage),
     FunctionCall(ItemFunctionCall),
     FunctionCallOutput(ItemFunctionCallOutput),
-    Other(#[allow(dead_code)] Value),
+    Other(Value),
 }
 
 #[derive(Debug, Clone, Deserialize)]

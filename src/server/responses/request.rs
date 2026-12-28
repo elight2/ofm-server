@@ -13,6 +13,9 @@
 //! 本服务器无状态/无对应上游能力，静默丢弃会让语义悄悄错乱，故一律 400：
 //! * `previous_response_id`（无状态，做不到续轮）；
 //! * 未知的输入项类型、未知的内容片段类型（如 `input_file`）。
+//!
+//! `input` 里的 `reasoning` 项（上一轮模型产出的思考，codex 等客户端会原样
+//! 回传）**忽略**：Chat 协议无对应输入字段，上游也不依赖它。
 
 use crate::core::provider as p;
 
@@ -166,7 +169,14 @@ pub fn to_provider_request(
                             tool_name: None,
                         });
                     }
-                    wire::InputItem::Other(_) => return Err(ConvertError::UnsupportedItem),
+                    wire::InputItem::Other(v) => {
+                        // 上一轮模型产出的思考项：本服务器不持久化思考内容，
+                        // 上游 Chat 协议也无对应输入字段，直接忽略。
+                        if v.get("type").and_then(|t| t.as_str()) == Some("reasoning") {
+                            continue;
+                        }
+                        return Err(ConvertError::UnsupportedItem);
+                    }
                 }
             }
         }
@@ -296,6 +306,23 @@ mod tests {
         .unwrap();
         assert_eq!(req.tools.len(), 1);
         assert_eq!(req.tools[0].name, "f");
+    }
+
+    #[test]
+    fn reasoning_输入项被忽略() {
+        let req = parse(json!({
+            "model":"x/y",
+            "input":[
+                {"type":"message","role":"user","content":"hi"},
+                {"type":"reasoning","id":"rs_1","summary":[{"type":"summary_text","text":"thinking"}],"content":null,"encrypted_content":null},
+                {"type":"message","role":"user","content":"again"}
+            ]
+        }))
+        .unwrap();
+        // reasoning 项被跳过，两条 user 消息都在。
+        assert_eq!(req.messages.len(), 2);
+        assert_eq!(req.messages[0].role, p::Role::User);
+        assert_eq!(req.messages[1].role, p::Role::User);
     }
 
     #[test]
