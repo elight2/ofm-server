@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
+use axum::extract::Query;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
@@ -12,6 +13,7 @@ use axum::routing::{get, post};
 use futures_util::StreamExt;
 
 pub mod auth;
+pub mod codex_catalog;
 pub mod openai;
 pub mod prompt;
 pub mod responses;
@@ -104,18 +106,39 @@ fn downstream_model_id(provider_id: &str, model: &str) -> String {
     format!("{provider_id}/{model}")
 }
 
-async fn list_models(State(app): State<AppState>) -> Response {
+/// `/v1/models` 的 query：`client_version` 非空 → 返回 Codex 目录形态。
+#[derive(Debug, serde::Deserialize)]
+struct ModelsQuery {
+    #[serde(default)]
+    client_version: Option<String>,
+}
+
+async fn list_models(State(app): State<AppState>, Query(q): Query<ModelsQuery>) -> Response {
     let created = crate::core::clock::now_secs() as u64;
     let mut data = Vec::new();
+    let mut codex_models = Vec::new();
     for (provider_id, models) in app.registry.list_models().await {
         for m in models {
+            let id = downstream_model_id(provider_id, &m.model);
+            codex_models.push(codex_catalog::CodexModelInfo::new(
+                id.clone(),
+                m.display_name.clone(),
+            ));
             data.push(types::ModelCard {
-                id: downstream_model_id(provider_id, &m.model),
+                id,
                 object: "model",
                 created,
                 owned_by: provider_id.to_string(),
             });
         }
+    }
+    // Codex CLI 请求 /models 时必带 `client_version`，只认 `{"models":[...]}` 形态；
+    // 其余客户端（含 /v1/chat/completions）返回 OpenAI 标准形态。
+    if q.client_version.as_deref().is_some_and(|v| !v.is_empty()) {
+        return axum::Json(codex_catalog::CodexModelsResponse {
+            models: codex_models,
+        })
+        .into_response();
     }
     axum::Json(types::ModelList {
         object: "list",
