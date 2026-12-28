@@ -14,6 +14,7 @@ use futures_util::StreamExt;
 pub mod auth;
 pub mod openai;
 pub mod prompt;
+pub mod responses;
 
 use std::path::PathBuf;
 
@@ -72,6 +73,12 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/v1/chat/completions",
             post(chat_completions).layer(axum::extract::DefaultBodyLimit::max(MAX_BODY_BYTES)),
+        )
+        // OpenAI Responses API：与 chat 共用同一套供应商实现（见 `responses` 模块）。
+        .route(
+            "/v1/responses",
+            post(responses::create_response)
+                .layer(axum::extract::DefaultBodyLimit::max(MAX_BODY_BYTES)),
         )
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
@@ -247,7 +254,7 @@ fn status_from_u16(code: u16) -> StatusCode {
 }
 
 /// 在事件流末尾补一帧 `data: [DONE]`。
-fn frames_with_done<S>(
+pub(crate) fn frames_with_done<S>(
     frames: S,
 ) -> impl futures_util::Stream<Item = Result<bytes::Bytes, std::io::Error>>
 where
