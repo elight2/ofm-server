@@ -5,6 +5,7 @@
 
 * 文档更新日期: 2026-12-23(按最新版客户端解包复核: Windows NSIS 包 + `app.asar`)
 * 版本(安装包文件名里): `3.1.29`
+* 复核记录: 2026-12-28 再次解包最新版(x64 Windows `3.1.29`)逐项核对下列锚点, 全部一致; 版本未变, 代码无改动。
 * 解包方式: Windows 包是 NSIS, 用 `7z x` 解出 `$PLUGINSDIR/app-64.7z`, 再解出 Electron `resources/app.asar`;
   目录清单用自写脚本 `asar_x.js list/get/grep` 读(不整体落盘), 协议常量取
   `node_modules/@mavis/oauth-core/dist/{contracts,endpoint-config,oauth-client}.js`、
