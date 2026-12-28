@@ -4,13 +4,14 @@
 //! * `input`：纯字符串 = 一条 user 消息；数组 = 输入项序列，逐项映射；
 //! * `instructions`：等价于最前面的一条 system 消息；
 //! * `tools`：只认扁平的 `{type:"function",name,description,parameters}`；
+//!   其余类型（内置 `web_search`/`file_search`/`computer`/`code_interpreter`、
+//!   `mcp`/`custom`、以及 Codex CLI 的 `namespace` 分组等）**忽略**，不报错——
+//!   这些工具本服务器无法转发，忽略后模型仍能正常对话与调用 `function` 工具；
 //! * `tool_choice`：复用 chat 侧的解析（`auto`/`none`/`required`/指定函数）。
 //!
 //! 明确报错（`ConvertError`）的情形——这些字段在 Responses 里有语义、但在
 //! 本服务器无状态/无对应上游能力，静默丢弃会让语义悄悄错乱，故一律 400：
 //! * `previous_response_id`（无状态，做不到续轮）；
-//! * 非 `function` 类型的工具（内置 web_search/file_search/computer/
-//!   code_interpreter/mcp/custom 等）；
 //! * 未知的输入项类型、未知的内容片段类型（如 `input_file`）。
 
 use crate::core::provider as p;
@@ -30,8 +31,6 @@ pub enum ConvertError {
     MissingContent(usize),
     #[error("不支持的 content 片段类型")]
     UnsupportedPart,
-    #[error("不支持的 tool 类型 `{0}`（仅支持 type=function）")]
-    UnsupportedTool(String),
     #[error("function 工具缺少 name")]
     MissingToolName,
     #[error("function_call_output 的 output 不是字符串")]
@@ -176,8 +175,9 @@ pub fn to_provider_request(
 
     let mut tools = Vec::new();
     for t in req.tools.unwrap_or_default() {
+        // 非 function 工具（hosted tools、namespace 分组等）本服务器无法转发，忽略。
         if t.kind != "function" {
-            return Err(ConvertError::UnsupportedTool(t.kind));
+            continue;
         }
         let name = t.name.ok_or(ConvertError::MissingToolName)?;
         tools.push(p::ToolSpec {
@@ -263,12 +263,21 @@ mod tests {
     }
 
     #[test]
-    fn 不支持的_tool_类型报错() {
-        let e = parse(json!({
+    fn 不支持的_tool_类型被忽略() {
+        let req = parse(json!({
             "model":"x/y","input":"hi",
-            "tools":[{"type":"web_search"}]
-        }));
-        assert!(matches!(e, Err(ConvertError::UnsupportedTool(_))));
+            "tools":[
+                {"type":"web_search"},
+                {"type":"namespace","name":"ns","tools":[
+                    {"type":"function","name":"nested","parameters":{}}
+                ]},
+                {"type":"function","name":"f","parameters":{}}
+            ]
+        }))
+        .unwrap();
+        // 只剩平铺的 function 工具。
+        assert_eq!(req.tools.len(), 1);
+        assert_eq!(req.tools[0].name, "f");
     }
 
     #[test]
