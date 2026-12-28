@@ -120,10 +120,7 @@ async fn list_models(State(app): State<AppState>, Query(q): Query<ModelsQuery>) 
     for (provider_id, models) in app.registry.list_models().await {
         for m in models {
             let id = downstream_model_id(provider_id, &m.model);
-            codex_models.push(codex_catalog::CodexModelInfo::new(
-                id.clone(),
-                m.display_name.clone(),
-            ));
+            codex_models.push(codex_catalog::CodexModelInfo::new(id.clone()));
             data.push(types::ModelCard {
                 id,
                 object: "model",

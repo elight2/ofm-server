@@ -90,9 +90,13 @@ pub struct TruncationPolicy {
 
 impl CodexModelInfo {
     /// 单个模型的目录条目：必填字段 + Codex 的默认提示词。
-    pub fn new(slug: String, display_name: Option<String>) -> Self {
+    ///
+    /// `display_name` 与 `slug` 同用 `供应商id/模型名`：Codex 的选择器显示
+    /// 的是 `display_name`，而下发给上游的模型 id 是 `slug`，两者一致才好看
+    /// 出对应供应商；不用上游给的展示名。
+    pub fn new(slug: String) -> Self {
         Self {
-            display_name: display_name.unwrap_or_else(|| slug.clone()),
+            display_name: slug.clone(),
             slug,
             description: None,
             default_reasoning_level: None,
@@ -144,7 +148,7 @@ mod tests {
 
     #[test]
     fn 序列化含_codex_必填字段() {
-        let m = CodexModelInfo::new("trae/glm-5.2".into(), None);
+        let m = CodexModelInfo::new("trae/glm-5.2".into());
         let v = serde_json::to_value(&m).unwrap();
         assert_eq!(v["slug"], "trae/glm-5.2");
         assert_eq!(v["display_name"], "trae/glm-5.2");
@@ -165,9 +169,9 @@ mod tests {
     }
 
     #[test]
-    fn 有展示名时用展示名() {
-        let m = CodexModelInfo::new("trae/glm-5.2".into(), Some("GLM 5.2".into()));
-        assert_eq!(m.display_name, "GLM 5.2");
+    fn 展示名也是供应商加模型名() {
+        let m = CodexModelInfo::new("trae/glm-5.2".into());
+        assert_eq!(m.display_name, "trae/glm-5.2");
         assert_eq!(m.slug, "trae/glm-5.2");
     }
 }
