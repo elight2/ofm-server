@@ -3,3 +3,4 @@
 /target/
 /testdata/
 *.log
+__pycache__/
