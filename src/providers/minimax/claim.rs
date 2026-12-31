@@ -9,9 +9,17 @@
 //! const CLAIM_PATH  = '/minimax-cloud/api/v1/signin/claim';    // POST {}
 //! ```
 //!
-//! 主机取 `publicGatewayOrigin()` 的 `cn/prod` = `https://agent.minimax.cn`
-//! （`packages/tui/src/runtime/public-gateway.ts`）。UI 文案「每日签到」/「今日已签到」
-//! 对应的就是这两个端点。
+//! 主机：TUI 取 `publicGatewayOrigin()` 的 `cn/prod` = `https://agent.minimax.cn`，
+//! 但官方客户端抓包里签到走 `https://code.minimax.cn`（同账号同余额）；写路径
+//! （signin/claim）疑似按 host 门控落账（2026-12-29 自研 claim 返回 `claim_result=1`
+//! 却不上账），故本实现切到 `code.minimax.cn` 并补齐官方完整 query（见 [`super::api::code_query`]）。
+//! UI 文案「每日签到」/「今日已签到」对应的就是这两个端点。
+//!
+//! # 签名
+//!
+//! 官方客户端还发 `x-signature`/`x-timestamp`/`yy` 与 `acw_tc` cookie；抓包显示签名
+//! 每批复用（多请求共用同一枚）且 2026-11-17 实测去掉仍 200，服务端松散校验，
+//! 故本实现**暂不带签名/cookie**，只带 origin/referer + 完整 query。
 //!
 //! # 实测（2026-11-17，本仓库 testdata 账号）
 //!
@@ -33,7 +41,9 @@
 use serde::Deserialize;
 
 use super::ID;
-use super::api::{AGENT_HOST, HttpError, UA};
+use super::api::{
+    CODE_HOST, CODE_ORIGIN, CODE_REFERER, CODE_UA, HttpError, code_query, fetch_user_id,
+};
 use super::credential::Credential;
 use crate::core::claim::{ClaimCode, ClaimDetail, ClaimOutcome, SkipReason};
 use crate::core::provider::{ClaimReport, ProviderError};
@@ -53,12 +63,6 @@ const RESULT_CLAIMED: i64 = 1;
 
 /// 周期总天数（上游固定 7 天）。
 const CYCLE_DAYS: i64 = 7;
-
-/// 时区偏移（秒），东八区。
-///
-/// 上游要求该参数合法（`invalid timezone_id`），本实现不读本机时区：
-/// 签到周期按账号所在地（国内账号 = +8）算，用固定值更稳定。
-const TIMEZONE_OFFSET_SECS: i32 = 28_800;
 
 /// `base_resp` 业务码信封。
 #[derive(Debug, Deserialize)]
@@ -157,7 +161,8 @@ pub async fn claim(
     client: &reqwest::Client,
     cred: &Credential,
 ) -> Result<ClaimReport, ProviderError> {
-    let panel = fetch_status(client, cred).await?;
+    let uid = fetch_user_id(client, cred).await?;
+    let panel = fetch_status(client, cred, &uid).await?;
     let today = panel.today();
     let already = today.map(|d| d.status == DAY_CLAIMED).unwrap_or(false);
     let claimable = today.map(|d| d.status == DAY_CLAIMABLE).unwrap_or(false);
@@ -182,7 +187,7 @@ pub async fn claim(
         .await);
     }
 
-    let data = post_claim(client, cred).await?;
+    let data = post_claim(client, cred, &uid).await?;
     Ok(with_balance(verdict(&data), client, cred).await)
 }
 
@@ -229,12 +234,18 @@ fn verdict(data: &ClaimData) -> ClaimOutcome {
 }
 
 /// `GET /signin/status`。
-async fn fetch_status(client: &reqwest::Client, cred: &Credential) -> Result<Panel, ProviderError> {
-    let url = url(STATUS_PATH);
+async fn fetch_status(
+    client: &reqwest::Client,
+    cred: &Credential,
+    uid: &str,
+) -> Result<Panel, ProviderError> {
+    let url = url(STATUS_PATH, uid);
     let resp = client
         .get(&url)
         .header("accept", "application/json")
-        .header("user-agent", UA)
+        .header("origin", CODE_ORIGIN)
+        .header("referer", CODE_REFERER)
+        .header("user-agent", CODE_UA)
         .header("authorization", format!("Bearer {}", cred.access_token))
         .send()
         .await?;
@@ -245,13 +256,16 @@ async fn fetch_status(client: &reqwest::Client, cred: &Credential) -> Result<Pan
 async fn post_claim(
     client: &reqwest::Client,
     cred: &Credential,
+    uid: &str,
 ) -> Result<ClaimData, ProviderError> {
-    let url = url(CLAIM_PATH);
+    let url = url(CLAIM_PATH, uid);
     let resp = client
         .post(&url)
         .header("accept", "application/json")
         .header("content-type", "application/json")
-        .header("user-agent", UA)
+        .header("origin", CODE_ORIGIN)
+        .header("referer", CODE_REFERER)
+        .header("user-agent", CODE_UA)
         .header("authorization", format!("Bearer {}", cred.access_token))
         .body("{}")
         .send()
@@ -259,9 +273,9 @@ async fn post_claim(
     parse(resp, |d: ClaimData| d).await
 }
 
-/// 拼 URL。`timezone_offset` 必带（见模块文档）。
-fn url(path: &str) -> String {
-    format!("{AGENT_HOST}{path}?timezone_offset={TIMEZONE_OFFSET_SECS}")
+/// 拼 URL（code 域 + 完整 desktop query；`timezone_offset` 在 query 内，见模块文档）。
+fn url(path: &str, uid: &str) -> String {
+    format!("{CODE_HOST}{path}?{}", code_query(uid))
 }
 
 /// 解信封：HTTP 非 2xx → `Status`；`base_resp.status_code != 0` → `OAuth`/
@@ -403,9 +417,18 @@ mod tests {
     }
 
     #[test]
-    fn 时区参数必须出现在_url_里() {
-        assert!(url(STATUS_PATH).ends_with("timezone_offset=28800"));
-        assert!(url(CLAIM_PATH).contains("agent.minimax.cn"));
+    fn url_携带_code域与完整_query() {
+        let u = url(STATUS_PATH, "566699994484346886");
+        assert!(u.contains("code.minimax.cn"), "应为 code 域: {u}");
+        assert!(
+            u.contains("timezone_offset=28800"),
+            "应含 timezone_offset: {u}"
+        );
+        assert!(
+            u.contains("user_id=566699994484346886"),
+            "应含 user_id: {u}"
+        );
+        assert!(url(CLAIM_PATH, "566699994484346886").contains("signin/claim"));
     }
 
     #[test]

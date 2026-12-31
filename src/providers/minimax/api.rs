@@ -5,6 +5,7 @@
 //! 且域名**写死预设**，不读模型目录下发的旧 `baseURL`（§0 出入 1）。
 
 use crate::core::text::truncate_chars;
+use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 /// 账号中心（OAuth 设备码、令牌、撤销）。
@@ -24,6 +25,16 @@ pub const TOKEN_PATH: &str = "/oauth2/token";
 pub const MODELS_PATH: &str = "/mavis/api/v1/models";
 /// 模型目录的必需 query（§4）。
 pub const MODELS_QUERY: &str = "region=cn&buildEnv=prod";
+
+/// Code/desktop 域（`code.minimax.cn`）。
+///
+/// 官方客户端抓包里 signin/status、signin/claim、get_membership_info、user/info
+/// 全走这个域，而非 `agent.minimax.cn`。签到**写路径**疑似按 host 门控落账
+/// （见 `provider-info/minimax.md`），故签到/余额切到此域并补齐完整 query。
+pub const CODE_HOST: &str = "https://code.minimax.cn";
+
+/// user/info 端点 —— `user_id` 的来源（响应 `data.userInfo.realUserID`）。
+pub const USER_INFO_PATH: &str = "/v1/api/user/info";
 
 /// OAuth 固定参数。
 pub const CLIENT_ID: &str = "mcode-public";
@@ -77,6 +88,21 @@ pub const UA: &str = "MiniMaxCode";
 /// 来自解包后的 `MiniMax Code.exe`（`strings` 读版本串）。
 pub const MODELS_UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) MiniMax/3.1.29 Chrome/148.0.7778.280 Electron/42.11.16 Safari/537.36";
 
+/// code 域端点的 API UA（抓包：signin/membership/user/info 都用它）。
+///
+/// 注意是 `MiniMaxAgent ` 前缀（不是 `MiniMaxCode`），且**无** Electron 段。
+pub const CODE_UA: &str = "MiniMaxAgent Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) MiniMax/3.1.29 Chrome/148.0.7778.280 Safari/537.36";
+
+/// code 域的 origin / referer（同源检查；客户端两个都带）。
+pub const CODE_ORIGIN: &str = "https://code.minimax.cn";
+pub const CODE_REFERER: &str = "https://code.minimax.cn/";
+
+/// desktop query 里的固定设备参数（抓包值，非强校验）。
+const DESKTOP_UUID: &str = "fbff4064-1da5-475a-9066-b72aef8274e5";
+const DESKTOP_DEVICE_ID: &str = "15693275";
+const DESKTOP_SCREEN_W: &str = "2308";
+const DESKTOP_SCREEN_H: &str = "1238";
+
 /// 构建 HTTP 客户端（OAuth / 签到 / 余额等一次性请求）。
 pub fn client() -> Result<reqwest::Client, reqwest::Error> {
     crate::core::http::client(crate::core::http::Spec::ua(UA).timeout(60))
@@ -126,6 +152,72 @@ pub async fn get_json<T: DeserializeOwned>(
     }
     serde_json::from_str(&text)
         .map_err(|e| HttpError::Decode(format!("{e}; 原文: {}", truncate_chars(&text, 300))))
+}
+
+/// 拼完整 desktop query（与官方客户端抓包一致）。
+///
+/// `user_id` 由调用方给（[`fetch_user_id`] 的结果）；`unix` 为当前毫秒。
+/// 其余参数（uuid/device_id/screen_* 等）为抓包固定值，非强校验。
+/// `op_ticket=undefined` 照抄（客户端确实发这个字面量）。
+pub fn code_query(user_id: &str) -> String {
+    format!(
+        "device_platform=web&biz_id=3&app_id=3001&version_code=22201&unix={unix}&timezone_offset=28800&is_desktop=1&desktop_version=3.1.29&sys_language=zh&lang=zh&uuid={DESKTOP_UUID}&device_id={DESKTOP_DEVICE_ID}&os_name=Windows&browser_name=Chrome&device_memory=4&cpu_core_num=6&browser_language=zh-CN&browser_platform=Win32&user_id={user_id}&op_ticket=undefined&screen_width={DESKTOP_SCREEN_W}&screen_height={DESKTOP_SCREEN_H}&client=desktop",
+        unix = crate::core::clock::now_millis(),
+    )
+}
+
+/// 取 `user_id`（`realUserID`），经 `user/info`。
+///
+/// credential 未持久化该字段，每次签到/余额时取一次（`user_id=0` 让服务端按
+/// access token 认人；响应 `data.userInfo.realUserID` 即登录账号的 user_id）。
+pub async fn fetch_user_id(
+    client: &reqwest::Client,
+    cred: &super::credential::Credential,
+) -> Result<String, HttpError> {
+    let url = format!("{CODE_HOST}{USER_INFO_PATH}?{}", code_query("0"));
+    let resp = client
+        .get(&url)
+        .header("accept", "application/json")
+        .header("origin", CODE_ORIGIN)
+        .header("referer", CODE_REFERER)
+        .header("user-agent", CODE_UA)
+        .header("authorization", format!("Bearer {}", cred.access_token))
+        .send()
+        .await?;
+    let status = resp.status();
+    let text = resp.text().await.unwrap_or_default();
+    if !(200..300).contains(&status.as_u16()) {
+        return Err(HttpError::Status {
+            status: status.as_u16(),
+            body: truncate_chars(&text, 300),
+        });
+    }
+    let parsed = serde_json::from_str::<UserInfoResp>(&text)
+        .map_err(|e| HttpError::Decode(format!("{e}; 原文: {}", truncate_chars(&text, 300))))?;
+    parsed
+        .data
+        .and_then(|d| d.user_info)
+        .and_then(|u| u.real_user_id)
+        .ok_or_else(|| HttpError::Decode("user/info 响应缺少 realUserID".into()))
+}
+
+/// `user/info` 响应（取 `realUserID`）。
+#[derive(Debug, Deserialize)]
+struct UserInfoResp {
+    #[serde(default)]
+    data: Option<UserInfoData>,
+}
+
+#[derive(Debug, Deserialize)]
+struct UserInfoData {
+    #[serde(rename = "userInfo", default)]
+    user_info: Option<UserInfo>,
+}
+
+#[derive(Debug, Deserialize)]
+struct UserInfo {
+    #[serde(rename = "realUserID", default)]
+    real_user_id: Option<String>,
 }
 
 /// 生成 PKCE `(code_verifier, code_challenge)`。

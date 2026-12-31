@@ -190,22 +190,29 @@
 
 ## 余额获取
 
-* 端点: `POST https://agent.minimax.cn/matrix/api/v1/commerce/get_membership_info`, body `{}`, `Authorization: Bearer <access_token>`。
+* 端点: `POST https://code.minimax.cn/matrix/api/v1/commerce/get_membership_info?<完整 desktop query>`,
+  body `{}`, `Authorization: Bearer <access_token>`。(2026-12-31 前为 `agent.minimax.cn` 无 query; 与签到一同切 code 域。)
 * 取 `op_credit_summary.total_remaining_amount`(⚠️ **字符串**, 如 `"8437.456"`), 回退 `opcredit_balance`;
   两者都取不到返回 `None`(账号未开通计费, 不是错误)。
 * ⚠️ `opcredit_balance`/`total_remains_credit` 可能都是 `0`, 与真实余额不符 —— **只能用 `op_credit_summary`**。
-* 签名头 `yy`/`x-timestamp`/`x-signature`、全部 query 参数、`user_id`、前置 `get_user_extra_info` 均**不需要**, 一次直连即可。
+* 2026-11-17 实测(读路径): 签名头 `yy`/`x-timestamp`/`x-signature`、全部 query、`user_id`、前置 `get_user_extra_info`
+  均**不需要**(去掉仍正确)。现按官方形态补齐完整 query + `user_id`(与签到一致), 直连仍成立。
 * 余额不用 Token Plan 窗口额度(那是订阅制 5 小时/周额度, 与积分余额两回事)。
 
 ## 签到
 
 * 端点:
-  * `GET https://agent.minimax.cn/minimax-cloud/api/v1/signin/status?timezone_offset=28800`
-  * `POST https://agent.minimax.cn/minimax-cloud/api/v1/signin/claim?timezone_offset=28800` body `{}`
-* 头: `Authorization: Bearer <access_token>`。
+  * `GET https://code.minimax.cn/minimax-cloud/api/v1/signin/status?<完整 desktop query>`
+  * `POST https://code.minimax.cn/minimax-cloud/api/v1/signin/claim?<完整 desktop query>` body `{}`
+* 头: `Authorization: Bearer <access_token>`、`origin`/`referer: https://code.minimax.cn`、
+  `user-agent: MiniMaxAgent Mozilla/5.0 (Windows NT 10.0; Win64; x64) … Safari/537.36`(无 Electron 段)。
+* **完整 desktop query**(官方客户端形态, 见 `api::code_query`):
+  `device_platform=web&biz_id=3&app_id=3001&version_code=22201&unix=<ms>&timezone_offset=28800&is_desktop=1&desktop_version=3.1.29&sys_language=zh&lang=zh&uuid=fbff4064-1da5-475a-9066-b72aef8274e5&device_id=15693275&os_name=Windows&browser_name=Chrome&device_memory=4&cpu_core_num=6&browser_language=zh-CN&browser_platform=Win32&user_id=<realUserID>&op_ticket=undefined&screen_width=2308&screen_height=1238&client=desktop`。
+* `user_id` 来源: `GET /v1/api/user/info?…&user_id=0` 响应 `data.userInfo.realUserID`(credential 不持久化, 每次签到取一次)。
 * `timezone_offset`(秒)**必需**: 缺失回 HTTP 200 + `{"base_resp":{"status_code":1406010011,"status_msg":"invalid timezone_id"}}`。
   取值不影响返回哪一天, 本实现固定 `28800`。
-* `POST` body 必须为 `{}`。签名头、`user_id`、其余 query 均不需要。
+* `POST` body 必须为 `{}`。签名头(`x-signature`/`x-timestamp`/`yy`)与 `acw_tc` cookie **暂不带**:
+  抓包显示签名每批复用(多请求共用同一枚)、2026-11-17 实测去掉仍 200 → 服务端松散校验。
 * 响应: `status` → `{"data":{"scene":2,"days":[{day_no,points,status,is_today,bonus_points}]},"base_resp":{"status_code":0}}`;
   `claim` → `{"data":{"claim_id","claim_result":2,"day_no":1,"points":400},"base_resp":{"status_code":0}}`。
 * 字段: `days[].status` `1`未到/`2`可领/`3`已领/`4`停用; `days[].is_today` 今日那一格;
@@ -213,6 +220,29 @@
   `claim_result` `1`本次领取成功/`2`今日已领(**幂等, 不是错误**)。
 * 策略: 先 `GET status` 判今日 `status == 3` → `skipped` 不打 POST; `== 2` 才 `POST claim`;
   `claim_result == 2` → `skipped`; `base_resp.status_code != 0` → 协议错误。
+
+### 签到不涨余额(根因: 写路径形态门控; 定位 2026-12-29, 修复 2026-12-31)
+
+* **现象**: ofm-server 侧 `claim.log` 每次 `code=success, day N, 400 points, streak …`, 但 `balance`
+  不随 +400 增长 —— `signin/claim` 返回 `claim_result=1` + 更新 panel, 却**静默 no-op**(不发积分、不持久化)。
+* **同账号双 token 验证**(Win11 客户端 + ofm-server, 同一 `op_group_id=2109949810109846391`):
+  Win11 经 mitmproxy 抓官方客户端点签到 → `POST signin/claim`(官方完整形态)返回 `claim_result=1, points=400`,
+  随后 `get_membership_info` **`9079.775 → 9479.775`(+400 落账)**; ofm-server 侧 minimal 形态
+  (`agent.minimax.cn` + 仅 `timezone_offset`)同样回 `claim_result=1`, 余额却恒 `9079.78` 不动。
+* **根因**: 自研 claim 的**写路径被请求形态门控**。旧 minimal 形态下 `signin/claim` 只写 claim 响应与
+  panel 状态、**不落 `op_credit_summary` 余额账本**; 官方形态(`code.minimax.cn` + 完整 desktop query 含
+  `user_id` + `origin`/`referer`)才真发积分+持久化。`day_no` 是**连签制**(前一天持久化才推进), 故 12-30
+  00:01Z 又领到 `day 2 success`(18:01Z 那次未持久化), 而 `signin/status` 把已领日重置为可领 → `day` 看似恒定。
+* **此前排除项为何误判**(2026-12-29 全被推翻): 删参验证只跑在 `claim_result=2` **幂等路径**与**读路径**上 —
+  「签名/query 去掉仍 200」测的是今日已领的幂等分支; 「host 同账号同余额」只比了 membership/status 读路径;
+  **从未单独隔离写路径**(落账)的门控变量。
+* **修复**(2026-12-31): claim/status/membership/user-info 切 `code.minimax.cn` + `api::code_query`(完整 query)
+  + `fetch_user_id`(`user/info` 的 `realUserID`) + `origin`/`referer` + `CODE_UA`; 暂不带签名/cookie。
+* **测试证据**(2026-12-31, testdata 账号, 来源: 抓包形态 + 功能测试): day 3 可领(`status=2 is_today`),
+  基线 `9200` → `ofm-server claim minimax` → `claim.log` `success, day 3, 400 points, streak 3 days, cycle 3/7,
+  balance 9600`(**+400 落账**); 复核 status day3 `2→3`、membership `9200→9600`。**到账即成功**。
+* **`claim_result` 不写日志**: `claim.log` 只有 `code`/`detail`/`balance`/`delta`, 无 `claim_result`;
+  `detail` 来自 `progress_details`(panel 进度), 不是领取结果。
 
 ## 异常响应
 

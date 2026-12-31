@@ -9,9 +9,14 @@
 //! 两者响应里都带同名 `op_credit_summary`，取其一即可。
 //!
 //! ```text
-//! POST https://agent.minimax.cn/matrix/api/v1/commerce/get_membership_info
+//! POST https://code.minimax.cn/matrix/api/v1/commerce/get_membership_info?<完整 query>
 //! body: {}
 //! ```
+//!
+//! 主机/query：TUI 走 `agent.minimax.cn`，官方客户端抓包走 `code.minimax.cn`
+//! （与 signin 同形态，带完整 desktop query）。membership 是读路径，但为与官方
+//! 形态一致（且签到写路径可能按 host 门控），本实现切到 code 域 + 完整 query。
+//! 2026-11-17 实测（无签名、无 query 仍正确）保留为读路径记录。
 //!
 //! # 实测（2026-11-17，本仓库 testdata 账号）
 //!
@@ -43,7 +48,7 @@
 
 use serde::Deserialize;
 
-use super::api::{AGENT_HOST, UA};
+use super::api::{CODE_HOST, CODE_ORIGIN, CODE_REFERER, CODE_UA, code_query, fetch_user_id};
 use super::credential::Credential;
 use crate::core::provider::ProviderError;
 use crate::core::text::truncate_chars;
@@ -88,12 +93,15 @@ pub async fn fetch(
     client: &reqwest::Client,
     cred: &Credential,
 ) -> Result<Option<f64>, ProviderError> {
-    let url = format!("{AGENT_HOST}{MEMBERSHIP_PATH}");
+    let uid = fetch_user_id(client, cred).await?;
+    let url = format!("{CODE_HOST}{MEMBERSHIP_PATH}?{}", code_query(&uid));
     let resp = client
         .post(&url)
         .header("accept", "application/json")
         .header("content-type", "application/json")
-        .header("user-agent", UA)
+        .header("origin", CODE_ORIGIN)
+        .header("referer", CODE_REFERER)
+        .header("user-agent", CODE_UA)
         .header("authorization", format!("Bearer {}", cred.access_token))
         .body("{}")
         .send()
